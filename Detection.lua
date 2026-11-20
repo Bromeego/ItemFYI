@@ -331,6 +331,52 @@ function addon:GetCarriedItemNames()
     return names
 end
 
+-- WoW: Forever Waylaid crates: "Use: Fill the crate with any bundle from the
+-- following list:" then one "- 40 Linen Cloth" line per bundle. Returns the
+-- bundles as { count = N, name = "linen cloth" } or nil.
+local function GetFillBundleOptions(text)
+    local listEnd = select(2, string.find(text,
+        "use:%s+fill%s[^\n]-%sbundle%s[^\n]-following%s+list:?[^\n]*"))
+    if not listEnd then
+        return nil
+    end
+    local options = {}
+    for line in string.gmatch(string.sub(text, listEnd + 1), "[^\n]+") do
+        local count, name = string.match(line, "^%s*[%-%*\226\128\162]+%s*(%d+)x?%s+(.-)%s*$")
+        if not count then
+            if #options > 0 or not string.match(line, "^%s*$") then
+                break
+            end
+        else
+            options[#options + 1] = { count = tonumber(count), name = name }
+        end
+    end
+    if #options > 0 then
+        return options
+    end
+end
+
+function addon:GetCarriedItemCountsByName()
+    local counts = {}
+    for itemID, total in pairs(self.itemTotals or {}) do
+        local name = GetItemInfo(itemID)
+        if type(name) == "string" then
+            name = string.lower(name)
+            counts[name] = (counts[name] or 0) + (tonumber(total) or 0)
+        end
+    end
+    return counts
+end
+
+local function HasAnyFillBundle(options, counts)
+    for _, option in ipairs(options) do
+        if (counts[option.name] or 0) >= option.count then
+            return true
+        end
+    end
+    return false
+end
+
 local function IsSingleItemProfessionProcessingAction(text)
     -- Keep this deliberately narrower than a generic "Use:" detector. The
     -- "gut and clean N" family has a separate count-aware path below.
@@ -1365,6 +1411,17 @@ function addon:ClassifyItem(context)
             context.uniqueKey = "combine:" .. namedCombine
             return "container", "All parts ready — click to combine"
         end
+    end
+
+    local fillBundles = GetFillBundleOptions(tooltipText)
+    if fillBundles then
+        -- Depends on other bag items, so Inventory rechecks it on any change.
+        context.dependsOnBagContents = true
+        if HasAnyFillBundle(fillBundles, self:GetCarriedItemCountsByName())
+            and IsItemUsable(context.itemID) and not self:HasUnmetRequirement(context) then
+            return "container", "Bundle ready — click to fill crate"
+        end
+        return nil
     end
 
     if IsBlingtronMessageAction(tooltipText) and IsItemUsable(context.itemID)

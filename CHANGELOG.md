@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.55
+
+- WoW: Forever Waylaid crates, such as Waylaid Crate: Apprentice Textiles,
+  now appear once your bags hold any one of the bundles listed on the crate
+  (for example 40 Linen Cloth or 20 Light Leather). They stay hidden below the
+  crate's required level, and update as materials arrive or leave.
+
 ## 0.2.54
 
 - Quest items that combine several different items, such as Sinew Thread

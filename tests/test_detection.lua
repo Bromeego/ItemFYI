@@ -510,6 +510,46 @@ category = addon:ClassifyItem(Context(5001, { name = "Sinew Thread", stackCount 
 assert(category == nil, "a named combine must list the item itself")
 addon.itemTotals = nil
 
+-- WoW: Forever Waylaid crates filled with any one listed bundle.
+itemData[6001] = { name = "Linen Cloth" }
+itemData[6002] = { name = "Light Leather" }
+itemData[6003] = { name = "Linen Cloth" }
+local crateText = "Waylaid Crate: Apprentice Textiles\nUse: Fill the crate with any bundle from "
+    .. "the following list:\n- 40 Linen Cloth\n- 20 Light Leather\nRequires Level 10\n"
+    .. "\"Drop\""
+tooltipText = crateText
+addon.itemTotals = { [6001] = 39, [6002] = 19 }
+local crateContext = Context(6100, { name = "Waylaid Crate: Apprentice Textiles" })
+category = addon:ClassifyItem(crateContext)
+assert(category == nil, "a Waylaid crate must stay hidden without a full bundle")
+assert(crateContext.dependsOnBagContents == true,
+    "a Waylaid crate must be rechecked when other bag items change")
+
+addon.itemTotals = { [6001] = 39, [6003] = 1 }
+category, reason = addon:ClassifyItem(Context(6100, { name = "Waylaid Crate" }))
+assert(category == "container" and reason == "Bundle ready — click to fill crate",
+    "a Waylaid crate must count every stack of a bundle item")
+
+addon.itemTotals = { [6002] = 20 }
+category = addon:ClassifyItem(Context(6100, { name = "Waylaid Crate" }))
+assert(category == "container", "any one listed bundle should fill a Waylaid crate")
+
+itemUsable = false
+category = addon:ClassifyItem(Context(6100, { name = "Waylaid Crate" }))
+assert(category == nil, "an unusable Waylaid crate must stay hidden")
+itemUsable = true
+
+tooltipText = nil
+tooltipLines = {
+    { leftText = "Use: Fill the crate with any bundle from the following list:\n- 20 Light Leather",
+        leftColor = { r = 0, g = 1, b = 0 } },
+    { leftText = "Requires Level 10", leftColor = { r = 1, g = 0.125, b = 0.125 } },
+}
+category = addon:ClassifyItem(Context(6100, { name = "Waylaid Crate" }))
+assert(category == nil, "a Waylaid crate above the player's level must stay hidden")
+tooltipLines = nil
+addon.itemTotals = nil
+
 category = addon:ClassifyItem(Context(268650, { stackCount = 4 }))
 assert(category == nil, "four Ascendant Voidshards should not be actionable")
 
