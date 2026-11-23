@@ -838,6 +838,32 @@ category = addon:ClassifyItem(Context(114002))
 assert(category == nil, "an unusable encoded message should remain hidden")
 itemUsable = true
 
+-- WoW: Forever sealed writs.
+local writText = "Sealed Journeyman's Writ\nItem Level 1\nRequires Level 10\n"
+    .. "Use: Tear open the envelope to reveal the writ. The resulting order will be for a "
+    .. "Journeyman craftsman.\n\"A pending crafting order intercepted in transit.\"\nMax Stack: 20"
+tooltipText = writText
+category, reason = addon:ClassifyItem(Context(262888, { name = "Sealed Journeyman's Writ" }))
+assert(category == "container" and reason == "Sealed writ — click to open",
+    "a sealed writ should be offered for opening")
+
+-- IsUsableItem can report false during the login scan; the tear-open line
+-- alone must still offer the writ.
+itemUsable = false
+category = addon:ClassifyItem(Context(262889, { name = "Sealed Expert's Writ" }))
+assert(category == "container",
+    "a sealed writ should be offered even when IsUsableItem reports false")
+itemUsable = true
+
+tooltipText = nil
+tooltipLines = {
+    { leftText = "Requires Level 10", leftColor = { r = 1, g = 0.125, b = 0.125 } },
+    { leftText = "Use: Tear open the envelope to reveal the writ.", leftColor = { r = 0, g = 1, b = 0 } },
+}
+category = addon:ClassifyItem(Context(262888))
+assert(category == nil, "a sealed writ above the player's level should remain hidden")
+tooltipLines = nil
+
 tooltipLines = {
     { leftText = "Use: Decode the message.", leftColor = { r = 0, g = 1, b = 0 } },
     { leftText = "Requires Level 10", leftColor = { r = 1, g = 0.125, b = 0.125 } },

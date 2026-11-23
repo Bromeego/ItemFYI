@@ -597,6 +597,13 @@ local function IsBlingtronMessageAction(text)
         or string.find(text, "use:%s+decrypt the message%f[%A]") ~= nil
 end
 
+local function IsSealedWritAction(text)
+    -- WoW: Forever sealed writs such as Sealed Journeyman's Writ: "Use: Tear
+    -- open the envelope to reveal the writ." Using one consumes it and gives
+    -- a crafting order. "open" is not the first word, so IsOpenAction misses it.
+    return string.find(text, "use:%s+tear%s+open%s+the%s+envelope%f[%A]") ~= nil
+end
+
 local function ContainsAny(text, needles)
     for _, needle in ipairs(needles) do
         if string.find(text, needle, 1, true) then
@@ -1427,6 +1434,13 @@ function addon:ClassifyItem(context)
     if IsBlingtronMessageAction(tooltipText) and IsItemUsable(context.itemID)
         and not self:HasUnmetRequirement(context) then
         return "container", "Blingtron message — click to decode"
+    end
+
+    -- IsUsableItem can report false for sealed writs during the login scan,
+    -- and the settled miss is not rechecked. The explicit tear-open line is
+    -- enough; a red "Requires Level" line still hides an underlevel writ.
+    if IsSealedWritAction(tooltipText) and not self:HasUnmetRequirement(context) then
+        return "container", "Sealed writ — click to open"
     end
 
     if IsTreatClaimAction(tooltipText) then

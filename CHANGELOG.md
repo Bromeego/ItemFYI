@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.56
+
+- WoW: Forever sealed writs, such as Sealed Journeyman's Writ, now appear so
+  you can tear them open for their crafting order, including right after you
+  log in. They stay hidden below the writ's required level.
+
 ## 0.2.55
 
 - WoW: Forever Waylaid crates, such as Waylaid Crate: Apprentice Textiles,
