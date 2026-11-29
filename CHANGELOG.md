@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.57
+
+- Profession knowledge items, such as Glimmer of Midnight Alchemy Knowledge
+  and the weekly treatises, now appear on German, French, Spanish,
+  Portuguese, Italian, Russian, Korean and Simplified Chinese clients, not
+  just English ones (#25).
+
 ## 0.2.56
 
 - WoW: Forever sealed writs, such as Sealed Journeyman's Writ, now appear so

@@ -210,9 +210,28 @@ local curioText = {
     "use: adds this curio to your companion's collection",
 }
 
+-- "Use: Study to increase your Midnight Alchemy Knowledge by 2." in each
+-- client language, matched from the first all-lowercase word because
+-- string.lower only folds ASCII letters (so "Изучить" keeps its capital).
+local professionKnowledgePatterns = {
+    "use:%s+study to increase your [^\n]- knowledge by %d+",
+    "studieren, um euer [^\n]-wissen [^\n]-um %d+ zu erh", -- deDE
+    "vous étudiez afin d[^\n]-augmenter votre connaissance [^\n]- de %d+", -- frFR
+    "estudias? para aumentar %d+ p%. tu conocimiento ", -- esES
+    "estuda para aumentar em %d+ o conhecimento ", -- ptBR
+    "da studiare per aumentare la conoscenza [^\n]- di %d+", -- itIT
+    "повышая ваше знание [^\n]- на %d+", -- ruRU
+    "연구합니다%.%s*[^\n]- 지식이 %d+만큼 증가합니다", -- koKR
+    "研究以使你的[^\n]-知识增加%d+点", -- zhCN
+}
+
 local function IsProfessionKnowledgeItem(text)
-    return string.find(text,
-        "use:%s+study to increase your [^\n]- knowledge by %d+") ~= nil
+    for _, pattern in ipairs(professionKnowledgePatterns) do
+        if string.find(text, pattern) ~= nil then
+            return true
+        end
+    end
+    return false
 end
 
 local function GetBulkFishProcessingMinimum(text)

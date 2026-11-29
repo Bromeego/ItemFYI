@@ -643,6 +643,35 @@ category = addon:ClassifyItem(Context(238539))
 assert(category == nil, "knowledge items for an unlearned profession should not appear")
 tooltipLines = nil
 
+-- Issue #25: Blizzard's own wording on each translated client (Wowhead
+-- tooltips for 246321, 228774, 224024, 198599 and 246329).
+local translatedKnowledgeText = {
+    deDE = "Benutzen: Studieren, um Euer Alchemiewissen von Midnight um 2 zu erhöhen.",
+    deDE2 = "Benutzen: Studieren, um Euer Alchemiewissen der Dracheninseln um 3 zu erhöhen.",
+    frFR = "Utilise: Vous étudiez afin d’augmenter votre connaissance de l’alchimie de Midnight de 2.",
+    frFR2 = "Utilise: Vous étudiez afin d'augmenter votre connaissance de la forge de Khaz Algar de 2.",
+    esES = "Uso: Estudias para aumentar 2 p. tu conocimiento de alquimia de Midnight.",
+    esES2 = "Uso: Estudia para aumentar 10 p. tu conocimiento de alquimia de Khaz Algar.",
+    ptBR = "Uso: Estuda para aumentar em 2 o Conhecimento de Alquimia de Midnight.",
+    itIT = "Usa: Da studiare per aumentare la Conoscenza dell'Alchimia di Midnight di 2.",
+    ruRU = "Использование: Изучить, повышая ваше знание алхимии Midnight на 2.",
+    koKR = "사용 효과: 연구합니다. 한밤 연금술 지식이 2만큼 증가합니다.",
+    zhCN = "使用:  研究以使你的至暗之夜炼金知识增加2点。",
+}
+for locale, useText in pairs(translatedKnowledgeText) do
+    tooltipText = useText
+    category = addon:ClassifyItem(Context(238539))
+    assert(category == "profession", "translated profession knowledge not detected: " .. locale)
+
+    tooltipLines = {
+        { leftText = useText, leftColor = { r = 0, g = 1, b = 0 } },
+        { leftText = "Requires Midnight Alchemy (1)", leftColor = { r = 1, g = 0.125, b = 0.125 } },
+    }
+    category = addon:ClassifyItem(Context(238539))
+    assert(category == nil, "translated knowledge for an unlearned profession appeared: " .. locale)
+    tooltipLines = nil
+end
+
 tooltipText = "Use: Study to increase your Midnight Alchemy Knowledge by 1."
 category = addon:ClassifyItem(Context(245755))
 assert(category == "profession", "unused weekly treatise should appear")
