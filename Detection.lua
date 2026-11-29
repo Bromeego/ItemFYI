@@ -43,6 +43,294 @@ for _, name in ipairs({
     end
 end
 
+-- Translated wording of each action phrase below, taken from Blizzard's own
+-- tooltips (deDE, frFR, esES, ptBR, itIT, ruRU, koKR, zhCN). The Use: prefix
+-- varies even within a language ("Utilise:" and "Utiliser :"), so these
+-- match the action itself. string.lower only folds ASCII, so a pattern never
+-- starts with a capital non-ASCII letter: "азделать" matches "Разделать".
+-- English clients never contain these phrases, so the English checks are
+-- unchanged.
+local translated = {
+    knowledge = {
+        "studieren, um euer [^\n]-wissen [^\n]-um %d+ zu erh",
+        "vous étudiez afin d[^\n]-augmenter votre connaissance [^\n]- de %d+",
+        "estudias? para aumentar %d+ p%. tu conocimiento ",
+        "estuda para aumentar em %d+ o conhecimento ",
+        "da studiare per aumentare la conoscenza [^\n]- di %d+",
+        "повышая ваше знание [^\n]- на %d+",
+        "연구합니다%.%s*[^\n]- 지식이 %d+만큼 증가합니다",
+        "研究以使你的[^\n]-知识增加%d+点",
+    },
+    customization = {
+        "anpassungsoption[en]* für ",
+        "débloque [^\n]-options? de personnalisation pour",
+        "desbloquea [^\n]-opci[^\n]- de personalización para",
+        "desbloqueia [^\n]-op[^\n]- de personalização para",
+        "sblocca [^\n]-opzion[^\n]- di personalizzazione per",
+        "ткрывает [^\n]-ариант[^\n]- персонализации",
+        "강단[^\n]-꾸미기 선택지를 해제",
+        "꾸미기 선택지를 해제[^\n]-강단",
+        "解锁幻形讲坛[^\n]-自定义选项",
+    },
+    delverCosmetic = {
+        "kosmetische option für grabsteine",
+        "débloque cette option ornementale",
+        "opción cosmética de lápida",
+        "opção cosmética para lápide",
+        "opzione cosmetica per la lapide",
+        "ткрывает декоративное надгробие",
+        "묘비 꾸미기 선택지를 해제",
+        "解锁此墓碑外观选项",
+    },
+    delveBot = {
+        "aktualisiert euren tiefenbot",
+        "mise à jour de votre méca%-gouffre",
+        "actualiza tu profundibot",
+        "atualiza seu imersobô",
+        "aggiorna il tuo scorribot",
+        "в матрицу назначений ",
+        "구렁 탐사봇 7001을 업데이트",
+        "更新你的地下堡机器人",
+    },
+    pepe = {
+        "wenn pepe beschworen wird, ist er manchmal",
+        "pépé portera parfois",
+        "pepe vaya disfrazado de",
+        "pepe às vezes vem vestido",
+        "pepe a volte si presenta travestito",
+        "епе иногда будет одет",
+        "피프가 때때로",
+        "佩佩偶尔会打扮成",
+    },
+    weaponIllusion = {
+        "sammelt die waffenillusionsvorlage",
+        "l[^\n]-apparence de l[^\n]-enchantement d[^\n]-arme",
+        "del encantamiento de arma",
+        "aparência de encantamento de armas",
+        "incantamento per arma",
+        "ает иллюзию чар для оружия",
+        "무기 마법부여의 형상을 수집합니다",
+        "的武器附魔外观",
+    },
+    tierToken = {
+        "setgegenstand[^\n]- zu eurer klasse passt",
+        "objet d[^\n]-ensemble [^\n]-adapté à votre classe",
+        "objeto de conjunto de clase [^\n]-apropiado para tu clase",
+        "sintetiza un objeto [^\n]-apropiado para tu clase",
+        "conjunto[^\n]- adequado [^\n]-sua classe",
+        "set[^\n]- in base alla tua classe",
+        "редмет классового комплекта",
+        "интезировать [^\n]-из комплекта",
+        "직업 세트 귀속 아이템을 만듭니다",
+        "세트 [^\n]-귀속 아이템을 합성합니다",
+        "适用于你职业的[^\n]-套装",
+        "为你的职业合成[^\n]-套装",
+    },
+    lootSpecToken = {
+        "für eure beutespezialisierung",
+        "correspondant à votre spécialisation de butin",
+        "para tu especialización de botín",
+        "adequado à sua especialização de saque",
+        "in base alla tua specializzazione per il bottino",
+        "оответствующий вашей специализации для добычи",
+        "전리품 획득 시 전문",
+        "适用于你当前拾取专精",
+    },
+    transmog = {
+        "sammelt die vorlagen ",
+        "diese vorlage zur kriegsmeutensammlung hinzufügen",
+        "vous collectionnez les apparences ",
+        "ajoute cette apparence à votre collection",
+        "reúne las apariencias ",
+        "añade esta apariencia a la colección",
+        "coleta as aparências ",
+        "adiciona esta aparência à coleção",
+        "ottieni gli aspetti ",
+        "aggiungi questo aspetto alla collezione",
+        "ает иллюзию внешнего вида",
+        "олучить варианты внешнего вида",
+        "эту иллюзию для трансмогрификации",
+        "형상을 획득합니다",
+        "형상을 수집합니다",
+        "형상을 전투부대 수집품에 추가",
+        "收集[^\n]-外观",
+        "将此外观添加到你的战团收藏",
+    },
+    houseChest = {
+        "zu eurer haustruhe hinzu",
+        "dans votre coffre de maison",
+        "al cofre de tu casa",
+        "no baú da sua casa",
+        "al tuo forziere della casa",
+        "в домашний сундук",
+        "집 보관함에 추가합니다",
+        "添加到你的住宅收纳箱",
+    },
+    gutAndClean = {
+        "nehmt (%d+) [^\n]- aus und säubert",
+        "ouvrir et vider (%d+) ",
+        "destripa y limpia (%d+) ",
+        "estripar e limpar (%d+) ",
+        "sventri e pulisci (%d+) ",
+        "азделать (%d+) ",
+        "(%d+)마리의 내장을 발라내고",
+        "宰杀并清洁(%d+)",
+    },
+    processing = {
+        -- Gut one fish ("Gut the Shimmersiren").
+        "weidet [^\n]- aus%.",
+        "vous étripez ",
+        "destripa a ",
+        "permette di eviscerare ",
+        "спороть живот ",
+        "을 절단합니다%.",
+        "宰杀", -- "宰杀并清洁5条" (gut and clean) is excluded by the caller.
+        -- Salvage a fish ("Salvage what you can from the Rimefin Tuna").
+        "so viel material, wie ihr könnt",
+        "vous récupérez tout ce que vous pouvez",
+        "recupera lo que puedas",
+        "salva o que for possível",
+        "recupera tutto il possibile",
+        "ыбрать уцелевшие куски",
+        "쓸 만한 부위를 챙깁니다",
+        "尽可能进行回收",
+        -- "Disenchant this item to produce ..." (Discarded Weapon).
+        "entzaubert diesen gegenstand, um ",
+        "senchantez cet objet pour obtenir",
+        "desencanta este objeto para ",
+        "desencanta este item para ",
+        "disincanta quest[^\n]-oggetto per ",
+        "аспыление предмета для получения",
+        "이 아이템에서 마력을 추출하여",
+        "分解这个物品可获得",
+    },
+    -- Each returns the skill name, then the skill it raises you to.
+    skillIncrease = {
+        "erhöht eure fertigkeit ([^\n]-) um %d+, bis zu einem maximum von (%d+)",
+        "augmente la compétence en ([^\n]-) de %d+, jusqu[^\n]-un maximum de (%d+)",
+        "aumenta %d+ p%. la habilidad en ([^\n]-), hasta un máximo de (%d+)",
+        "aumenta em %d+ a perícia em ([^\n]-), até um máximo de (%d+)",
+        "aumenta la competenza in ([^\n]-) di %d+, fino a un massimo di (%d+)",
+        "овышает навык ([^\n]-) на %d+ вплоть до (%d+)",
+        "효과: ([^\n]-) 숙련도가 %d+만큼 증가하며, 최대 한도는 (%d+)",
+        "使([^\n]-)技能提高%d+点，最高可达(%d+)点",
+    },
+    garrisonResources = {
+        "erhaltet %d[^\n]- garnisonsressourcen",
+        "recevez %d[^\n]- ressources de fief",
+        "obtienes %d[^\n]- recursos de la ciudadela",
+        "ganha %d[^\n]- recursos da guarnição",
+        "fornisce %d[^\n]- risorse per la guarnigione",
+        "олучение %d[^\n]- ресурсов гарнизона",
+        "%d+의 주둔지 자원을 얻습니다",
+        "获得%d+点要塞资源",
+    },
+    navalEquipment = {
+        "rüstet ein kriegsschiff mit ",
+        "quipez un navire ",
+        "equipa un barco con ",
+        "equipa um navio com ",
+        "equipaggia una nave con ",
+        "снастить корабль ",
+        "함선에 [^\n]-장착합니다",
+        "为舰船装备",
+    },
+    followerUpgrade = {
+        "erschafft eine ungewöhnliche, seltene oder epische [^\n]-verbesserung für ",
+        "crée une amélioration d[^\n]-, rare ou épique",
+        "crea una mejora de [^\n]- inusual, poco común o épica para un",
+        "cria um aprimoramento de [^\n]- incomum, raro ou épico",
+        "crea un incantamento per [^\n]- pregiato, raro o epico per un",
+        "оздает необычное, редкое или эпическое улучшение для",
+        "고급, 희귀, 또는 영웅 등급의 [^\n]-만들어냅니다",
+        "制造一件优秀、精良或史诗品质的",
+    },
+    labyrinth = {
+        "erhaltet dauerhaft [^\n]-labyrinth",
+        "vous obtenez définitivement [^\n]-labyrinthe",
+        "de forma permanente[^\n]-laberinto",
+        "recebe permanentemente [^\n]-labirinto",
+        "conferisce permanentemente [^\n]-labirinto",
+        "навсегда получаете [^\n]-абиринт",
+        "영구적으로 얻[^\n]-미궁",
+        "永久获得[^\n]-迷宫",
+    },
+    -- Amounts can carry a thousands separator ("2.500", "2 500").
+    reputation = {
+        "gewährt %d[^\n]- ruf bei ",
+        "erhöht euren ruf bei [^\n]- um %d",
+        "augmente de %d[^\n]- la réputation auprès",
+        "augmente votre réputation auprès [^\n]- de %d",
+        "otorga %d[^\n]- de reputación con",
+        "aumenta %d[^\n]- tu reputación con",
+        "concede %d[^\n]- de reputação com",
+        "aumenta em %d[^\n]- a reputação com",
+        "aumenta di %d[^\n]- la reputazione con",
+        "aumenta la reputazione con [^\n]- di %d",
+        "лучшает отношение [^\n]- на %d",
+        "에 대한 평판이 %d[^\n]-만큼 증가합니다",
+        "中获得%d+点声望",
+        "中的声望提高%d+点",
+    },
+    blingtronMessage = {
+        "entschlüsselt die nachricht",
+        "vous décodez le message",
+        "vous décryptez le message",
+        "descifra el mensaje",
+        "decodifique a mensagem",
+        "decifra a mensagem",
+        "decodifica il messaggio",
+        "ешифровать сообщение",
+        "асшифровать сообщение",
+        "내용을 판독합니다",
+        "내용을 해독합니다",
+        "破解信息",
+        "解码讯息",
+    },
+    treats = {
+        "sichert euch eure süßigkeiten",
+        "vous récupérez vos sucreries",
+        "recibe tus dulces",
+        "reivindica suas balas",
+        "riscatta i dolcetti",
+        "абрать конфеты",
+        "사탕을 챙깁니다",
+        "领取你的糖果",
+    },
+    -- Each returns the number of items the combine needs.
+    stackCombine = {
+        "kombiniert (%d+) [^\n]-, um [^\n]- zu erschaffen",
+        "vous combinez (%d+) [^\n]- pour créer",
+        "combina (%d+) [^\n]- para crear",
+        "combine (%d+) [^\n]- para criar",
+        "combina (%d+) [^\n]- per creare",
+        "бъединить (%d+) [^\n]-, чтобы создать",
+        "(%d+)개를 결합해 ",
+        "结合(%d+)个[^\n]-来创造",
+    },
+}
+
+local HOUSING_CLASS_ID = Enum and Enum.ItemClass and Enum.ItemClass.Housing or 20
+local HOUSING_DECOR_SUBCLASS_ID = 0
+
+local function MatchesAnyPattern(text, patterns)
+    for _, pattern in ipairs(patterns) do
+        if string.find(text, pattern) then
+            return true
+        end
+    end
+    return false
+end
+
+local function MatchFirstPattern(text, patterns)
+    for _, pattern in ipairs(patterns) do
+        local first, second = string.match(text, pattern)
+        if first then
+            return first, second
+        end
+    end
+end
+
 local function HasUseText(text)
     -- Word boundary so "because:" or "house:" in flavour text is not a Use: line.
     return string.find(text, "%f[%a]use:") ~= nil
@@ -147,12 +435,14 @@ local function IsCustomizationUnlock(text)
     -- other Rostrum of Transformation unlocks. Match the family, not one drake.
     return string.find(text, "use:%s+unlocks [^\n]-customization") ~= nil
         or string.find(text, "use:[^\n]*rostrum of transformation") ~= nil
+        or MatchesAnyPattern(text, translated.customization)
 end
 
 local function IsDelverCosmeticUnlock(text)
     -- Sin'dorei Gravestone, Well Urned Rest, and other Delver's Headquarters
     -- options: "Use: Unlocks this Gravestone Cosmetic option at the ..."
     return string.find(text, "use:%s+unlocks this [^\n]-cosmetic option") ~= nil
+        or MatchesAnyPattern(text, translated.delverCosmetic)
 end
 
 local function IsDelveBotUpgrade(text)
@@ -161,15 +451,18 @@ local function IsDelveBotUpgrade(text)
     -- Rostrum unlock. The Midnight software chip has this Use line and no
     -- spell, so IsUsableItem stays false while clicking still consumes it.
     return string.find(text, "use:%s+update your delve%-o%-bot") ~= nil
+        or MatchesAnyPattern(text, translated.delveBot)
 end
 
 local function IsPepeCostumeUnlock(text)
     return string.find(text, "use:%s+when summoned, pepe will sometimes be dressed") ~= nil
+        or MatchesAnyPattern(text, translated.pepe)
 end
 
 local function IsWeaponIllusionUnlock(text)
     -- Illusion: Mongoose and the rest of the weapon-enchantment collection.
     return string.find(text, "use: collect the weapon enchantment appearance", 1, true) ~= nil
+        or MatchesAnyPattern(text, translated.weaponIllusion)
 end
 
 local function IsTierTokenAction(text)
@@ -180,6 +473,11 @@ local function IsTierTokenAction(text)
         "use:%s+create a [^\n]-%f[%a]set%f[%A] [^\n]-item appropriate for your") ~= nil
         or string.find(text,
             "use:%s+create a [^\n]-%f[%a]tier%s+%d+%s+[^\n]-item appropriate for your") ~= nil
+        -- Midnight Nullcores: "Use: Synthesize a soulbound set shoulder item
+        -- appropriate for your class."
+        or string.find(text,
+            "use:%s+synthesize a [^\n]-%f[%a]set%f[%A] [^\n]-item appropriate for your") ~= nil
+        or MatchesAnyPattern(text, translated.tierToken)
 end
 
 local function IsLootSpecGearToken(text)
@@ -188,6 +486,7 @@ local function IsLootSpecGearToken(text)
     -- "Use: Create a soulbound item appropriate for your loot specialization (Fury)."
     return string.find(text,
         "use:%s+create a soulbound item appropriate for your loot specialization") ~= nil
+        or MatchesAnyPattern(text, translated.lootSpecToken)
 end
 
 local decorText = {
@@ -210,32 +509,15 @@ local curioText = {
     "use: adds this curio to your companion's collection",
 }
 
--- "Use: Study to increase your Midnight Alchemy Knowledge by 2." in each
--- client language, matched from the first all-lowercase word because
--- string.lower only folds ASCII letters (so "Изучить" keeps its capital).
-local professionKnowledgePatterns = {
-    "use:%s+study to increase your [^\n]- knowledge by %d+",
-    "studieren, um euer [^\n]-wissen [^\n]-um %d+ zu erh", -- deDE
-    "vous étudiez afin d[^\n]-augmenter votre connaissance [^\n]- de %d+", -- frFR
-    "estudias? para aumentar %d+ p%. tu conocimiento ", -- esES
-    "estuda para aumentar em %d+ o conhecimento ", -- ptBR
-    "da studiare per aumentare la conoscenza [^\n]- di %d+", -- itIT
-    "повышая ваше знание [^\n]- на %d+", -- ruRU
-    "연구합니다%.%s*[^\n]- 지식이 %d+만큼 증가합니다", -- koKR
-    "研究以使你的[^\n]-知识增加%d+点", -- zhCN
-}
-
 local function IsProfessionKnowledgeItem(text)
-    for _, pattern in ipairs(professionKnowledgePatterns) do
-        if string.find(text, pattern) ~= nil then
-            return true
-        end
-    end
-    return false
+    return string.find(text,
+        "use:%s+study to increase your [^\n]- knowledge by %d+") ~= nil
+        or MatchesAnyPattern(text, translated.knowledge)
 end
 
 local function GetBulkFishProcessingMinimum(text)
-    return tonumber(string.match(text, "use:%s+gut and clean%s+(%d+)%s+"))
+    return tonumber(string.match(text, "use:%s+gut and clean%s+(%d+)%s+")
+        or MatchFirstPattern(text, translated.gutAndClean))
 end
 
 local combineNumberWords = {
@@ -259,6 +541,7 @@ local function GetStackCombineMinimum(text)
     local amount = string.match(text,
         "use:%s+combine%s+([%w]+)%s+[^\n]-to create")
         or string.match(text, "use:%s+combine%s+([%w]+)%s+[^\n]-to obtain")
+    amount = amount or MatchFirstPattern(text, translated.stackCombine)
     local minimum = tonumber(amount) or combineNumberWords[amount]
     if minimum and minimum >= 2 then
         return minimum
@@ -405,6 +688,8 @@ local function IsSingleItemProfessionProcessingAction(text)
     return string.find(lines, "\n%s*use:%s+gut%s+the%s+") ~= nil
         or string.find(lines, "\n%s*use:%s+salvage%s+") ~= nil
         or string.find(lines, "\n%s*use:%s+disenchant this item to produce") ~= nil
+        or (MatchesAnyPattern(text, translated.processing)
+            and not GetBulkFishProcessingMinimum(text))
 end
 
 local function GetPermanentSkillIncrease(text)
@@ -415,6 +700,9 @@ local function GetPermanentSkillIncrease(text)
         -- raise Skinning skill over 15." A timed buff never has the cap line.
         skillName, maximum = string.match(text,
             "use:%s+increases?%s+[^\n]-skill%s+by%s+%d+[^\n]-cannot raise%s+([^\n]-)%s+skill%s+over%s+(%d+)")
+    end
+    if not skillName then
+        skillName, maximum = MatchFirstPattern(text, translated.skillIncrease)
     end
     if skillName then
         skillName = string.gsub(skillName, "^your%s+", "")
@@ -433,12 +721,14 @@ local function GetGarrisonActionReason(text, context)
     -- Draenor caches, turn-in rewards, and similar consumables commonly use
     -- "Use: Gain 25 Garrison Resources." Detect the action, not individual IDs.
     -- Keep the match on a Use: line; flavour text alone is not actionable.
-    if string.find(text, "use:%s+gain%s+%d[%d,%.]*%s+garrison resources%f[%A]") then
+    if string.find(text, "use:%s+gain%s+%d[%d,%.]*%s+garrison resources%f[%A]")
+        or MatchesAnyPattern(text, translated.garrisonResources) then
         return "Garrison Resources — click to collect"
     end
     local itemSubType = string.lower(context and context.itemSubType or "")
     if itemSubType == "naval equipment"
-        or string.find(text, "use:%s+equip a ship with") then
+        or string.find(text, "use:%s+equip a ship with")
+        or MatchesAnyPattern(text, translated.navalEquipment) then
         return "Naval equipment — click to equip a ship"
     end
     if string.find(text, "use:%s+unlocks the ability to build")
@@ -453,7 +743,8 @@ local function GetGarrisonActionReason(text, context)
     if string.find(text, "use:%s+increases? a [^\n]-follower")
         or string.find(text, "use:%s+increases? the item level of a [^\n]-follower")
         or string.find(text, "use:%s+instantly upgrade a follower")
-        or string.find(text, "use:%s+create an uncommon, rare or epic follower") then
+        or string.find(text, "use:%s+create an uncommon, rare or epic follower")
+        or MatchesAnyPattern(text, translated.followerUpgrade) then
         return "Follower upgrade — click to apply"
     end
 end
@@ -461,7 +752,8 @@ end
 local function GetLabyrinthActionReason(text)
     -- Permanent Loa powers have a real collection Use: action and a Labyrinth
     -- description. Match their tooltip wording, not a growing list of IDs.
-    if string.find(text, "use:%s+permanently gain%s+[^\n]-labyrinth") then
+    if string.find(text, "use:%s+permanently gain%s+[^\n]-labyrinth")
+        or MatchesAnyPattern(text, translated.labyrinth) then
         return "Labyrinth power — click to unlock"
     end
 end
@@ -475,6 +767,7 @@ local function IsReputationGrantAction(text)
         or string.find(text, "use:%s+increases?%s+your%s+[^\n]-reputation%s+by%s+" .. amount) ~= nil
         or string.find(text, "use:%s+increases?%s+reputation%s+with%s+[^\n]-%sby%s+" .. amount) ~= nil
         or string.find(text, "use:%s+increases?%s+your%s+reputation with") ~= nil
+        or MatchesAnyPattern(text, translated.reputation)
 end
 
 local function IsQuestStartAction(text)
@@ -600,6 +893,7 @@ local function IsTreatClaimAction(text)
     -- Handful of Treats: "Use: Claim your treats." The spell opens the bag,
     -- but the line does not say "open".
     return string.find(text, "use:%s+claim your treats%f[%A]") ~= nil
+        or MatchesAnyPattern(text, translated.treats)
 end
 
 local function IsOpenAction(text)
@@ -614,6 +908,7 @@ local function IsBlingtronMessageAction(text)
     -- it and creates a collectible decoded or decrypted message.
     return string.find(text, "use:%s+decode the message%f[%A]") ~= nil
         or string.find(text, "use:%s+decrypt the message%f[%A]") ~= nil
+        or MatchesAnyPattern(text, translated.blingtronMessage)
 end
 
 local function IsSealedWritAction(text)
@@ -630,6 +925,14 @@ local function ContainsAny(text, needles)
         end
     end
     return false
+end
+
+-- Arsenals such as Weapons of the Lightforged: "Use: Collect the Lightforged
+-- weapon appearances."
+local function IsAppearanceCollectAction(text)
+    return ContainsAny(text, transmogText)
+        or string.find(text, "use:%s+collect the [^\n]-appearances%f[%A]") ~= nil
+        or MatchesAnyPattern(text, translated.transmog)
 end
 
 local function IsLocked(text)
@@ -1041,7 +1344,10 @@ function addon:GetTooltipSnapshot(context)
         end
     end
 
+    -- French and other clients put a no-break space (U+00A0, U+202F)
+    -- between a number and its noun: "10 verroteries". Patterns use spaces.
     local text = string.lower(table.concat(parts, "\n"))
+    text = string.gsub(string.gsub(text, "\194\160", " "), "\226\128\175", " ")
     local hasUseText = HasUseText(text)
     local missingRestrictionColor = state.sawRestrictionText and not state.sawRestrictionColor
         and not state.unmetRequirement
@@ -1053,7 +1359,8 @@ function addon:GetTooltipSnapshot(context)
     -- Quest starters can be finished without any Use: line. Right-click
     -- containers such as a Loot-Filled Pumpkin never grow a Use: line either.
     local nameOnly = text ~= "" and context.name ~= nil
-        and text == string.lower(context.name)
+        and text == string.gsub(string.gsub(string.lower(context.name),
+            "\194\160", " "), "\226\128\175", " ")
     local looksPartial = text == "" or not string.find(text, "\n", 1, true)
         or nameOnly
     -- Combat and utility Curios can initially have a long, otherwise complete
@@ -1078,7 +1385,9 @@ function addon:GetTooltipSnapshot(context)
     -- Do not cache that multi-line tooltip as a finished miss. Learned/owned
     -- decor can still be deposited; use the existing bounded slot retries.
     -- Housing alone is too broad: dyes and other housing items need no retry.
-    local decorTooltip = HasTooltipTypeLine(text, "housing decor")
+    local decorTooltip = (context.classID == HOUSING_CLASS_ID
+            and context.subclassID == HOUSING_DECOR_SUBCLASS_ID)
+        or HasTooltipTypeLine(text, "housing decor")
         or itemType == "decor" or itemType == "housing decor"
         or itemSubType == "housing decor" or itemSubType == "decoration"
     local waitingForDecorUse = decorTooltip and not hasUseText
@@ -1339,16 +1648,23 @@ function addon:ClassifyItem(context)
     local itemType = string.lower(context.itemType or "")
     local itemSubType = string.lower(context.itemSubType or "")
 
-    local isDecorType = itemType == "housing"
+    -- Housing class 20, Decor subclass 0 (12.0), named on every client.
+    local isDecorClass = context.classID == HOUSING_CLASS_ID
+        and context.subclassID == HOUSING_DECOR_SUBCLASS_ID
+    local isDecorType = isDecorClass
+        or itemType == "housing"
         or itemType == "decor"
         or itemSubType == "housing decor"
         or itemSubType == "decoration"
     local hasDecorUse = ContainsAny(tooltipText, decorText)
+        or (isDecorClass and HasTranslatedUseText(tooltipText))
+        or MatchesAnyPattern(tooltipText, translated.houseChest)
     -- A House Chest deposit adds another copy, even when the decor is learned.
     -- Trust this explicit action if generic item usability reports false; keep
     -- the usability guard for other decor actions and all requirement checks.
     local isHouseChestDeposit = string.find("\n" .. tooltipText,
         "\n%s*use:%s+adds? this decor to your house chest%.") ~= nil
+        or MatchesAnyPattern(tooltipText, translated.houseChest)
     if hasDecorUse and (isDecorType or string.find(tooltipText, "decor", 1, true))
         and (isHouseChestDeposit or IsItemUsable(context.itemID))
         and not self:HasUnmetRequirement(context) then
@@ -1403,7 +1719,7 @@ function addon:ClassifyItem(context)
         return "transmog", "Glyph — click to learn"
     end
 
-    if ContainsAny(tooltipText, transmogText) then
+    if IsAppearanceCollectAction(tooltipText) then
         -- Warband tokens must still appear on the wrong armour class, so this
         -- path uses collection APIs instead of generic usability checks.
         if IsCollectedAppearance(context.itemID, context.link) then

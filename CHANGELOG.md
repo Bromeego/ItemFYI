@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.58
+
+- Translated clients now detect the same tooltip actions as English ones.
+  On German, French, Spanish, Portuguese, Italian, Russian, Korean and
+  Simplified Chinese, this adds mount and Delver's Dirigible customizations,
+  Delver gravestone cosmetics, Delve-O-Bot chips, Pepe costumes, weapon
+  illusions, ensembles and arsenals, tier and loot-specialization tokens,
+  housing decor, fish to gut, clean or salvage, Discarded Weapons,
+  profession skill books, Garrison Resources, naval equipment, follower
+  tokens, Labyrinth powers, reputation tokens, Blingtron messages, Hallow's
+  End treats, and stacks ready to combine.
+- Midnight Nullcore tier tokens ("Synthesize a soulbound set ... item") and
+  weapon arsenals such as Weapons of the Lightforged now appear on English
+  clients too.
+
 ## 0.2.57
 
 - Profession knowledge items, such as Glimmer of Midnight Alchemy Knowledge

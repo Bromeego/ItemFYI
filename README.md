@@ -93,11 +93,16 @@ Battle pets show while you own fewer than the species limit. Enable
 **Only show battle pets you don't own yet** in settings to limit reminders to
 new species.
 
-Generic tooltip detection is most complete on English clients. On other
-languages, mounts, toys, pets, and appearances use collection APIs, and the
-"Already known", "Locked", right-click-to-open, quest-starter, and red
-requirement checks use the client's own translated text. Action-specific
-detection (such as stack combines or profession processing) is English-only.
+Detection works on English, German, French, Spanish (Spain), Portuguese
+(Brazil), Italian, Russian, Korean, and Simplified Chinese clients. Mounts,
+toys, pets, and appearances use collection APIs; tooltip actions such as
+profession knowledge, stack combines, tier tokens, reputation tokens, and
+fish processing are matched in each of those languages using Blizzard's own
+wording. Mexican Spanish and Traditional Chinese clients get the generic
+checks ("Already known", "Locked", right-click-to-open, quest starters,
+recipes, Curios, glyphs, and decor), but not every item-specific action yet.
+The WoW: Forever-only items (sealed writs, Waylaid crates, Forever skill
+books, and multi-part combines) are still English-only.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
