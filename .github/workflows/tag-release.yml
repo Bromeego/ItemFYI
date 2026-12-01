@@ -1,9 +1,12 @@
 name: Tag release
 
-# Run manually from Actions after the release commit is merged into main.
-# It validates the addon, then creates and pushes the tag that matches the
-# TOC version. It never moves or overwrites an existing tag.
+# Runs on every push to main (and manually from Actions). When the TOC version
+# has no tag yet, it validates the addon, then creates and pushes the matching
+# tag so CurseForge packages the release. It never moves or overwrites an
+# existing tag, so pushes that don't bump the version do nothing.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -23,16 +26,31 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - name: Check whether this version is already tagged
+        id: check
+        run: |
+          tag="v$(sed -n 's/^## Version:[[:space:]]*\([^[:space:]]*\).*/\1/p' ItemFYI.toc)"
+          test "$tag" != "v"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists; nothing to release."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install Lua 5.1
+        if: steps.check.outputs.needed == 'true'
         run: sudo apt-get update && sudo apt-get install --yes lua5.1
       - name: Validate addon
+        if: steps.check.outputs.needed == 'true'
         run: ./tools/validate.sh
       - name: Create matching tag
+        if: steps.check.outputs.needed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python3 tools/release.py --create-tag
       - name: Push tag
+        if: steps.check.outputs.needed == 'true'
         run: |
           tag="$(python3 tools/release.py | sed -n 's/^Release metadata validated: //p')"
           test -n "$tag"
