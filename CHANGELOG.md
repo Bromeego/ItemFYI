@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.59
+
+- Updated the Retail TOC interface version to 12.1.7 (`120107`).
+
 ## 0.2.58
 
 - Translated clients now detect the same tooltip actions as English ones.
