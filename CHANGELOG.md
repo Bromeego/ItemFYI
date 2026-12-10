@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.60
+
+- Items whose Use: line makes something new, such as WoW: Forever's Wood
+  Bundle ("Fletch to create Makeshift Stickin' Spears"), now appear with
+  "Makes an item — click to create". "Combine ... to create" keeps its own
+  checks, and "Used to create ..." tools are not offered. The Wood Bundle
+  works on every client; other "to create" items are matched on English
+  clients only, because the translations share no common wording.
+
 ## 0.2.59
 
 - Updated the Retail TOC interface version to 12.1.7 (`120107`).

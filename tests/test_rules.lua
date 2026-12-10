@@ -13,6 +13,8 @@ assert(addon.Rules[268650] and addon.Rules[268650].minCount == 5
 assert(addon.Rules[279576] and addon.Rules[279576].minCount == 4
     and addon.Rules[279576].requireUsable == true,
     "Void Vestige must require a usable stack of four")
+assert(addon.Rules[271629] and addon.Rules[271629].requireUsable == true,
+    "the WoW: Forever Wood Bundle must be offered on every client, only when usable")
 assert(addon.CategoryPriority.curio < addon.CategoryPriority.container,
     "curios must precede ordinary containers")
 assert(addon.CategoryPriority.profession < addon.CategoryPriority.container,
@@ -51,5 +53,5 @@ assert(addon.Rules[127413] and addon.Rules[127413].category == "container"
     and addon.Rules[127413].requireUsable == true,
     "Jeweled Arakkoa Effigy must be a usable openable")
 
-assert(count == 65, ("expected 65 explicit rules, found %d"):format(count))
+assert(count == 66, ("expected 66 explicit rules, found %d"):format(count))
 print(("rule tests passed (%d rules)"):format(count))

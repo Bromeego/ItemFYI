@@ -918,6 +918,15 @@ local function IsSealedWritAction(text)
     return string.find(text, "use:%s+tear%s+open%s+the%s+envelope%f[%A]") ~= nil
 end
 
+-- WoW: Forever quest bundles such as Wood Bundle: "Use: Fletch to create
+-- Makeshift Stickin' Spears." One verb, then "to create": using the item makes
+-- something new in the bags. "Combine ... to create" has its own count-aware
+-- paths, and "Used to create ..." describes a tool, not an action.
+local function IsCreateItemAction(text)
+    local verb = string.match("\n" .. text, "\n%s*use:%s+(%a+)%s+to%s+create%s")
+    return verb ~= nil and verb ~= "combine" and verb ~= "used"
+end
+
 local function ContainsAny(text, needles)
     for _, needle in ipairs(needles) do
         if string.find(text, needle, 1, true) then
@@ -1776,6 +1785,11 @@ function addon:ClassifyItem(context)
     -- enough; a red "Requires Level" line still hides an underlevel writ.
     if IsSealedWritAction(tooltipText) and not self:HasUnmetRequirement(context) then
         return "container", "Sealed writ — click to open"
+    end
+
+    if IsCreateItemAction(tooltipText) and IsItemUsable(context.itemID)
+        and not self:HasUnmetRequirement(context) then
+        return "container", "Makes an item — click to create"
     end
 
     if IsTreatClaimAction(tooltipText) then

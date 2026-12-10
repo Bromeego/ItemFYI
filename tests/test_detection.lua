@@ -1175,7 +1175,61 @@ assert(category == "container",
     "a sealed writ should be offered even when IsUsableItem reports false")
 itemUsable = true
 
+-- WoW: Forever quest bundles that turn into another item.
+tooltipText = "Wood Bundle\nSoulbound\nUse: Fletch to create Makeshift Stickin' Spears."
+-- 9000 has no explicit rule, so this exercises the English wording match.
+category, reason = addon:ClassifyItem(Context(9000, { name = "Wood Bundle" }))
+assert(category == "container" and reason == "Makes an item — click to create",
+    "a one-verb create action should be offered for fletching")
+
+-- The real Wood Bundle's ID works on every client, whatever the wording.
+for _, text in ipairs({
+    "Benutzen: Befiedern, um behelfsmäßige Stechspeere zu bauen.",
+    "Utilise: Empennage destiné à la création d’une lance transperçante de fortune.",
+    "Uso: Material para crear lanzas trinchadoras improvisadas.",
+    "Uso: Emplume para criar Lanças de Espetar Improvisadas.",
+    "Использование: Отнести, чтобы сделать самодельные копья.",
+    "사용 효과: 깃을 달아 급조한 찌르기 창을 만듭니다.",
+    "使用: 制作出简易刺矛。",
+    "使用: 削成臨時戳刺長矛。",
+}) do
+    tooltipText = text
+    category, reason = addon:ClassifyItem(Context(271629, { name = "Wood Bundle" }))
+    assert(category == "container" and reason == "Makes an item — click to create",
+        "the Wood Bundle should be offered on every client: " .. text)
+end
+
+tooltipText = "Charm Pouch Pieces\nUse: Empty to create a Charm Pouch."
+category = addon:ClassifyItem(Context(9001))
+assert(category == "container", "any one-verb create action should be offered")
+
+itemUsable = false
+tooltipText = "Wood Bundle\nSoulbound\nUse: Fletch to create Makeshift Stickin' Spears."
+category = addon:ClassifyItem(Context(271629))
+assert(category == nil, "an unusable Wood Bundle should remain hidden")
+category = addon:ClassifyItem(Context(9000))
+assert(category == nil, "an unusable create action should remain hidden")
+itemUsable = true
+
+tooltipText = "Rubbing Kit\nUse: Used to create rubbings of the runes in the Ruins of Eldarath."
+category = addon:ClassifyItem(Context(9002))
+assert(category == nil, "a tool described as used to create something is not an action")
+
+tooltipText = "Spear\n\"Fletch to create spears, said the carpenter.\""
+category = addon:ClassifyItem(Context(9003))
+assert(category == nil, "flavour text that mentions creating is not an action")
+
 tooltipText = nil
+tooltipLines = {
+    { leftText = "Requires Level 10", leftColor = { r = 1, g = 0.125, b = 0.125 } },
+    { leftText = "Use: Fletch to create Makeshift Stickin' Spears.", leftColor = { r = 0, g = 1, b = 0 } },
+}
+category = addon:ClassifyItem(Context(271629))
+assert(category == nil, "a Wood Bundle with an unmet requirement should remain hidden")
+category = addon:ClassifyItem(Context(9000))
+assert(category == nil, "a create action with an unmet requirement should remain hidden")
+tooltipLines = nil
+
 tooltipLines = {
     { leftText = "Requires Level 10", leftColor = { r = 1, g = 0.125, b = 0.125 } },
     { leftText = "Use: Tear open the envelope to reveal the writ.", leftColor = { r = 0, g = 1, b = 0 } },

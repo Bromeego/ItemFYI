@@ -9,6 +9,8 @@ It checks your bags for supported items such as:
 - Items that teach you something, such as toys, pets, mounts, recipes, or
   appearances
 - Items that begin a quest
+- Items that make something new when used, such as WoW: Forever's Wood
+  Bundle ("Use: Fletch to create Makeshift Stickin' Spears")
 
 When ItemFYI finds something, it shows a small notification so you can decide
 what to do with it.
@@ -102,7 +104,9 @@ wording. Mexican Spanish and Traditional Chinese clients get the generic
 checks ("Already known", "Locked", right-click-to-open, quest starters,
 recipes, Curios, glyphs, and decor), but not every item-specific action yet.
 The WoW: Forever-only items (sealed writs, Waylaid crates, Forever skill
-books, and multi-part combines) are still English-only.
+books, multi-part combines, and other "Use: ... to create" items) are still
+English-only. The Wood Bundle itself is recognised by its item ID, so it works
+on every client.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 

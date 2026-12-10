@@ -32,6 +32,16 @@ addon.Rules = {
         reason = "Jeweled effigy — click to pry out the eyes",
     },
 
+    -- WoW: Forever Wood Bundle (Turner's Logging Camp, Riverglades): "Use:
+    -- Fletch to create Makeshift Stickin' Spears." The English "to create"
+    -- wording is matched generically; its translations share no pattern
+    -- ("Material para crear ...", "制作出简易刺矛。"), so the ID covers every client.
+    [271629] = {
+        category = "container",
+        requireUsable = true,
+        reason = "Makes an item — click to create",
+    },
+
     -- Stack-based item conversions
     [268650] = {
         category = "container",
