@@ -510,6 +510,69 @@ category = addon:ClassifyItem(Context(5001, { name = "Sinew Thread", stackCount 
 assert(category == nil, "a named combine must list the item itself")
 addon.itemTotals = nil
 
+-- "Use: Join together ..." sets: a shared plural noun or full names.
+itemData[5101] = { name = "Left Rune Shard" }
+itemData[5102] = { name = "Middle Rune Shard" }
+itemData[5103] = { name = "Right Rune Shard" }
+itemData[5104] = { name = "Sealed Box" }
+itemData[5105] = { name = "Iron Key" }
+tooltipText = "Left Rune Shard\nUse: Join together the Left, Middle and Right Rune Shards."
+addon.itemTotals = { [5101] = 1, [5103] = 1 }
+local joinContext = Context(5101, { name = "Left Rune Shard" })
+category = addon:ClassifyItem(joinContext)
+assert(category == nil and joinContext.dependsOnBagContents == true,
+    "a join must wait for every piece and recheck when the bags change")
+
+addon.itemTotals[5102] = 1
+local joinKeys = {}
+for itemID, name in pairs({ [5101] = "Left Rune Shard", [5102] = "Middle Rune Shard",
+    [5103] = "Right Rune Shard" }) do
+    joinContext = Context(itemID, { name = name })
+    category, reason = addon:ClassifyItem(joinContext)
+    assert(category == "container" and reason == "All parts ready — click to combine",
+        "a shared-noun join should be offered from every piece: " .. name)
+    joinKeys[joinContext.uniqueKey] = true
+end
+local keyCount = 0
+for _ in pairs(joinKeys) do keyCount = keyCount + 1 end
+assert(keyCount == 1, "every piece of one join should share a single action")
+
+itemUsable = false
+category = addon:ClassifyItem(Context(5101, { name = "Left Rune Shard" }))
+assert(category == nil, "an unusable join must stay hidden")
+itemUsable = true
+
+category = addon:ClassifyItem(Context(5105, { name = "Iron Key" }))
+assert(category == nil, "a join must list the item itself")
+
+tooltipText = "Use: Join together the Left and Right Rune Shards."
+category = addon:ClassifyItem(Context(5103, { name = "Right Rune Shard" }))
+assert(category == "container", "a two-piece shared-noun join should be recognised")
+
+tooltipText = "Use: Join together the Sealed Box and the Iron Key."
+addon.itemTotals = { [5104] = 1, [5105] = 1 }
+category = addon:ClassifyItem(Context(5105, { name = "Iron Key" }))
+assert(category == "container", "a join of full item names should be recognised")
+addon.itemTotals = { [5105] = 1 }
+category = addon:ClassifyItem(Context(5105, { name = "Iron Key" }))
+assert(category == nil, "a full-name join must wait for every piece")
+
+-- The real map fragment wording, through the generic path (IDs without rules).
+itemData[5111] = { name = "Upper Map Fragment" }
+itemData[5112] = { name = "Lower Map Fragment" }
+itemData[5113] = { name = "Middle Map Fragment" }
+tooltipText = "Upper Map Fragment\nItem Level 1\nUse: Join together the Lower, Middle and "
+    .. "Upper Map Fragments.\nSell Price: 62"
+addon.itemTotals = { [5111] = 1, [5112] = 1, [5113] = 1 }
+category = addon:ClassifyItem(Context(5111, { name = "Upper Map Fragment" }))
+assert(category == "container", "the real map fragment wording should be recognised generically")
+
+tooltipText = "Use: Join together the Left or Right Rune Shards."
+addon.itemTotals = { [5101] = 1, [5103] = 1 }
+category = addon:ClassifyItem(Context(5101, { name = "Left Rune Shard" }))
+assert(category == nil, "a join with a choice of pieces is not a full set")
+addon.itemTotals = nil
+
 -- WoW: Forever Waylaid crates filled with any one listed bundle.
 itemData[6001] = { name = "Linen Cloth" }
 itemData[6002] = { name = "Light Leather" }

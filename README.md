@@ -106,9 +106,10 @@ wording. Mexican Spanish and Traditional Chinese clients get the generic
 checks ("Already known", "Locked", right-click-to-open, quest starters,
 recipes, Curios, glyphs, and decor), but not every item-specific action yet.
 The WoW: Forever-only items (sealed writs, Waylaid crates, Forever skill
-books, multi-part combines, and other "Use: ... to create" items) are still
-English-only. The Wood Bundle and the Upper, Middle and Lower Map Fragments are
-recognised by item ID, so they work on every client.
+books, multi-part combines and "Join together ..." sets, and other "Use: ...
+to create" items) are still English-only. The Wood Bundle and the Upper,
+Middle and Lower Map Fragments are recognised by item ID, so they work on
+every client.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 

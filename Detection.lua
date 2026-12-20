@@ -622,6 +622,75 @@ local function HasAllNamedCombineParts(list, ownName, carried)
     return false
 end
 
+-- "Use: Join together the Lower, Middle and Upper Map Fragments." Returns the
+-- list after "join together", without its closing full stop.
+local function GetJoinList(text)
+    local list = string.match(text, "use:%s+join%s+together%s+([^\n]+)")
+    if not list then
+        return nil
+    end
+    list = string.gsub(list, "%s*%.%s*$", "")
+    return list ~= "" and list or nil
+end
+
+local function SplitJoinParts(list)
+    local parts = {}
+    list = string.gsub(list, ",?%s+and%s+", ",")
+    for part in string.gmatch(list, "[^,]+") do
+        part = TrimIngredient(part)
+        if part ~= "" then
+            parts[#parts + 1] = part
+        end
+    end
+    return parts
+end
+
+-- A join names each piece in full ("the Left Rune Shard and the Right Rune
+-- Shard"), or lists the words that differ before one shared plural noun
+-- ("the Lower, Middle and Upper Map Fragments" means Lower Map Fragment,
+-- Middle Map Fragment and Upper Map Fragment). True when every piece,
+-- including this item, is carried.
+local function HasAllJoinParts(list, ownName, carried)
+    if string.find(list, "%f[%a]or%f[%A]") or string.find(list, "%d") then
+        return false
+    end
+    if HasAllNamedCombineParts(list, ownName, carried) then
+        return true
+    end
+
+    local parts = SplitJoinParts(list)
+    if #parts < 2 then
+        return false
+    end
+    ownName = string.lower(ownName or "")
+    local words = {}
+    for word in string.gmatch(parts[#parts], "%S+") do
+        words[#words + 1] = word
+    end
+    for split = 1, #words - 1 do
+        local lastQualifier = table.concat(words, " ", 1, split)
+        local noun = table.concat(words, " ", split + 1)
+        local singular = string.gsub(noun, "s$", "")
+        local singularES = string.gsub(noun, "es$", "")
+        for _, form in ipairs({ noun, singular, singularES }) do
+            local allCarried, includesSelf = true, false
+            for index = 1, #parts do
+                local qualifier = index == #parts and lastQualifier or parts[index]
+                local name = qualifier .. " " .. form
+                if not carried[name] then
+                    allCarried = false
+                    break
+                end
+                includesSelf = includesSelf or name == ownName
+            end
+            if allCarried and includesSelf then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function addon:GetCarriedItemNames()
     local names = {}
     for itemID in pairs(self.itemTotals or {}) do
@@ -1771,6 +1840,18 @@ function addon:ClassifyItem(context)
             and IsItemUsable(context.itemID) and not self:HasUnmetRequirement(context) then
             -- Every part carries the same action; offer it once.
             context.uniqueKey = "combine:" .. namedCombine
+            return "container", "All parts ready — click to combine"
+        end
+    end
+
+    local joinList = not combineMinimum and not namedCombine and GetJoinList(tooltipText)
+    if joinList then
+        -- Depends on other bag items, so Inventory rechecks it on any change.
+        context.dependsOnBagContents = true
+        if HasAllJoinParts(joinList, context.name, self:GetCarriedItemNames())
+            and IsItemUsable(context.itemID) and not self:HasUnmetRequirement(context) then
+            -- Every piece carries the same action; offer it once.
+            context.uniqueKey = "combine:" .. joinList
             return "container", "All parts ready — click to combine"
         end
     end

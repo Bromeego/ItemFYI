@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.62
+
+- Items whose Use: line says "Join together ..." now appear as "All parts
+  ready — click to combine" once every piece is in your bags. This covers
+  sets named with a shared word ("Join together the Lower, Middle and Upper
+  Map Fragments") and lists of full item names ("Join together the Sealed
+  Box and the Iron Key"). The set shows once, not once per piece, and it
+  comes and goes as pieces enter or leave your bags. English clients only;
+  the Map Fragments keep their item-ID rule, so they work on every client.
+
 ## 0.2.61
 
 - WoW: Forever's Upper, Middle and Lower Map Fragments now appear once all
