@@ -672,6 +672,25 @@ for locale, useText in pairs(translatedKnowledgeText) do
     tooltipLines = nil
 end
 
+-- /ifyi why (issue #26): a fresh read names the check that hid the item.
+tooltipLines = {
+    { leftText = translatedKnowledgeText.ruRU, leftColor = { r = 0, g = 1, b = 0 } },
+    { leftText = "Requires Midnight Alchemy (1)", leftColor = { r = 1, g = 0.125, b = 0.125 } },
+}
+local explained = addon:ExplainItem(Context(238539))
+assert(explained.category == nil, "explain should report the hidden item")
+assert(explained.knowledgeText and explained.unmetRequirement and explained.usable,
+    "explain should show knowledge text matched and the red requirement")
+tooltipLines = nil
+explained = addon:ExplainItem(Context(238539))
+assert(explained.category == "profession" and not explained.unmetRequirement,
+    "explain should report an offered knowledge item")
+itemUsable = false
+explained = addon:ExplainItem(Context(238539))
+assert(explained.category == nil and explained.usable == false,
+    "explain should report an unusable item")
+itemUsable = true
+
 -- Every tooltip action ItemFYI matches, on each translated client. The text
 -- is Blizzard's own (Wowhead tooltips for the item ID in each row):
 -- { itemID, locale, what, category, reason prefix, bag count, Use: line }.
@@ -1229,6 +1248,28 @@ assert(category == nil, "a Wood Bundle with an unmet requirement should remain h
 category = addon:ClassifyItem(Context(9000))
 assert(category == nil, "a create action with an unmet requirement should remain hidden")
 tooltipLines = nil
+
+-- WoW: Forever map fragments: "Join together the Lower, Middle and Upper Map
+-- Fragments." needs all three and is offered once.
+tooltipText = "Upper Map Fragment\nUse: Join together the Lower, Middle and Upper Map Fragments."
+addon.itemTotals = { [9251] = 1, [9253] = 1 }
+local fragmentContext = Context(9251)
+category = addon:ClassifyItem(fragmentContext)
+assert(category == nil and fragmentContext.dependsOnBagContents,
+    "two map fragments should wait, and recheck when the bags change")
+addon.itemTotals[9252] = 1
+for _, fragmentID in ipairs({ 9251, 9252, 9253 }) do
+    fragmentContext = Context(fragmentID)
+    category, reason = addon:ClassifyItem(fragmentContext)
+    assert(category == "container" and reason == "All map fragments ready — click to join"
+        and fragmentContext.uniqueKey == "combine:cuergo-map",
+        "all three map fragments should offer one join: " .. fragmentID)
+end
+itemUsable = false
+category = addon:ClassifyItem(Context(9251))
+assert(category == nil, "unusable map fragments should remain hidden")
+itemUsable = true
+addon.itemTotals = nil
 
 tooltipLines = {
     { leftText = "Requires Level 10", leftColor = { r = 1, g = 0.125, b = 0.125 } },

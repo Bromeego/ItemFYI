@@ -633,6 +633,22 @@ addon:ScanBags("merchant safety test")
 assert(addon.current and addon.current.itemID == 789 and addon.current.secureBySlot,
     "equippable appearance should be selected outside inventory-routing windows")
 
+-- /ifyi why reports the result, each check and the live tooltip text.
+local whyPrinted = {}
+local printBeforeWhy = addon.Print
+addon.Print = function(_, message) whyPrinted[#whyPrinted + 1] = message end
+SlashCmdList.ITEMFYI("why |cffffffff|Hitem:789::::|h[Test Warband Appearance]|h|r")
+SlashCmdList.ITEMFYI("why 555")
+SlashCmdList.ITEMFYI("why")
+addon.Print = printBeforeWhy
+local whyText = table.concat(whyPrinted, "\n")
+assert(whyText:find("Why: item:789 (789), bag 0 slot 1", 1, true), "why should name the item: " .. whyText)
+assert(whyText:find("Result: transmog", 1, true), "why should report the category: " .. whyText)
+assert(whyText:find("usable yes | red requirement no", 1, true), "why should list its checks: " .. whyText)
+assert(whyText:find("Tooltip: use: add this appearance", 1, true), "why should show the tooltip: " .. whyText)
+assert(whyText:find("Item 555 is not in your bags.", 1, true), "why should report a missing item")
+assert(whyText:find("Usage: /ifyi why", 1, true), "why without an item should explain its usage")
+
 -- Fail-safe item use: while a vendor or any inventory-routing window is
 -- open, neither bag-slot nor item-ID actions may be armed, for mouse clicks
 -- or the keybinding. ItemFYI does not close the vendor to use an item.

@@ -414,6 +414,90 @@ function addon:PrintIncompleteTooltips()
     end
 end
 
+local function YesNo(value)
+    return value and "yes" or "no"
+end
+
+function addon:FindItemSlot(itemID)
+    local lastBag = NUM_TOTAL_EQUIPPED_BAG_SLOTS or ((NUM_BAG_SLOTS or 4) + 1)
+    for bag = 0, lastBag do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            if C_Container.GetContainerItemID(bag, slot) == itemID then
+                return bag, slot
+            end
+        end
+    end
+end
+
+-- /ifyi why <item>: report which check offers or hides an item in the bags.
+function addon:ExplainItemCommand(argument)
+    argument = argument or ""
+    local itemID = tonumber(argument) or tonumber(string.match(argument, "item:(%d+)"))
+    if not itemID then
+        self:Print("Usage: /ifyi why <item ID or shift-clicked item link>")
+        return
+    end
+
+    local bag, slot = self:FindItemSlot(itemID)
+    if not bag then
+        self:Print(("Item %d is not in your bags."):format(itemID))
+        return
+    end
+
+    local info = C_Container.GetContainerItemInfo(bag, slot) or {}
+    local context = self:BuildContext(bag, slot, {
+        itemID = itemID,
+        hyperlink = info.hyperlink,
+        iconFileID = info.iconFileID,
+        stackCount = info.stackCount,
+        hasLoot = info.hasLoot,
+    })
+    if not context then
+        self:Print(("Item %d is still loading. Try again in a moment."):format(itemID))
+        return
+    end
+    context.totalCount = (self.itemTotals and self.itemTotals[itemID]) or context.stackCount
+
+    local result = self:ExplainItem(context)
+    local locale = GetLocale and GetLocale() or "?"
+    self:Print(("Why: %s (%d), bag %d slot %d, client %s"):format(
+        context.link or context.name or "?", itemID, bag, slot, locale))
+    if result.error then
+        self:Print("Classification failed: " .. result.error)
+        return
+    end
+
+    if result.category then
+        local key = context.uniqueKey or tostring(itemID)
+        local hiddenBy
+        if not self:IsCategoryEnabled(result.category) then
+            hiddenBy = "its category is turned off in settings"
+        elseif self.db and self.db.ignored and self.db.ignored[key] then
+            hiddenBy = "it is on the ignore list (key " .. key .. ")"
+        elseif self.sessionSkipped and self.sessionSkipped[key] then
+            hiddenBy = "it was skipped this session (/ifyi clearskips)"
+        end
+        self:Print(("Result: %s (%s) — %s"):format(result.category, result.reason or "",
+            hiddenBy and ("but not offered because " .. hiddenBy) or "offered"))
+    else
+        self:Print("Result: not offered")
+    end
+    self:Print(("Checks: tooltip complete %s | Use: line %s | already known %s | locked %s | usable %s | red requirement %s | explicit rule %s | knowledge text %s"):format(
+        YesNo(result.complete), YesNo(result.hasUseText), YesNo(result.known),
+        YesNo(result.locked), YesNo(result.usable), YesNo(result.unmetRequirement),
+        YesNo(result.explicitRule), YesNo(result.knowledgeText)))
+
+    local count = 0
+    for line in string.gmatch(result.text, "[^\n]+") do
+        count = count + 1
+        if count > 10 then
+            self:Print("Tooltip: ...")
+            break
+        end
+        self:Print("Tooltip: " .. string.sub(line, 1, 160))
+    end
+end
+
 function addon:HandleSlash(input)
     local command, argument = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
     command = string.lower(command or "")
@@ -421,7 +505,7 @@ function addon:HandleSlash(input)
     if command == "" then
         self:OpenSettings()
     elseif command == "help" then
-        self:Print("/ifyi opens settings. Commands: scan, perf, perfitems, list, skip, ignore, ignored, unignore <key>, clearignored, clearskips, reset")
+        self:Print("/ifyi opens settings. Commands: scan, perf, perfitems, list, why <item>, skip, ignore, ignored, unignore <key>, clearignored, clearskips, reset")
     elseif command == "scan" then
         self.sessionSkipped = {}
         self:ScheduleScan("manual", 0)
@@ -438,6 +522,8 @@ function addon:HandleSlash(input)
             m.workTicks or 0, m.maxTickMs or 0, m.totalTickMs or 0))
     elseif command == "perfitems" then
         self:PrintIncompleteTooltips()
+    elseif command == "why" then
+        self:ExplainItemCommand(argument)
     elseif command == "skip" then
         self:SkipCurrent(false)
     elseif command == "ignore" then

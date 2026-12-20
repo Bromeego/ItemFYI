@@ -46,6 +46,19 @@ for itemID, rule in pairs(addon.Rules) do
         "rule completion quest must be a positive number")
     assert(rule.requireUsable == nil or type(rule.requireUsable) == "boolean",
         "rule usability flag must be boolean")
+    if rule.requiresItemIDs ~= nil then
+        assert(type(rule.requiresItemIDs) == "table" and #rule.requiresItemIDs >= 2,
+            "rule required items must list at least two item IDs")
+        local includesSelf = false
+        for _, requiredID in ipairs(rule.requiresItemIDs) do
+            assert(type(requiredID) == "number" and requiredID > 0, "invalid required item ID")
+            includesSelf = includesSelf or requiredID == itemID
+            assert(addon.Rules[requiredID] and addon.Rules[requiredID].uniqueKey == rule.uniqueKey,
+                "every required item must share the combine's rule and key")
+        end
+        assert(includesSelf, "a combine rule must require its own item")
+        assert(type(rule.uniqueKey) == "string", "a combine rule needs a shared unique key")
+    end
     count = count + 1
 end
 
@@ -53,5 +66,5 @@ assert(addon.Rules[127413] and addon.Rules[127413].category == "container"
     and addon.Rules[127413].requireUsable == true,
     "Jeweled Arakkoa Effigy must be a usable openable")
 
-assert(count == 66, ("expected 66 explicit rules, found %d"):format(count))
+assert(count == 69, ("expected 69 explicit rules, found %d"):format(count))
 print(("rule tests passed (%d rules)"):format(count))

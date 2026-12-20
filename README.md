@@ -76,6 +76,8 @@ automatically.
 - `/ifyi help` — show command help
 - `/ifyi scan` — clear session skips and scan again
 - `/ifyi list` — list currently detected actions
+- `/ifyi why <item>` — explain why an item in your bags is or isn't offered
+  (item ID or shift-clicked link)
 - `/ifyi skip` / `/ifyi ignore` — skip or permanently ignore the current item
 - `/ifyi ignored` / `/ifyi unignore <key>` / `/ifyi clearignored` — manage the
   ignore list
@@ -105,8 +107,8 @@ checks ("Already known", "Locked", right-click-to-open, quest starters,
 recipes, Curios, glyphs, and decor), but not every item-specific action yet.
 The WoW: Forever-only items (sealed writs, Waylaid crates, Forever skill
 books, multi-part combines, and other "Use: ... to create" items) are still
-English-only. The Wood Bundle itself is recognised by its item ID, so it works
-on every client.
+English-only. The Wood Bundle and the Upper, Middle and Lower Map Fragments are
+recognised by item ID, so they work on every client.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 

@@ -1546,6 +1546,17 @@ function addon:ClassifyItem(context)
             and C_QuestLog.IsQuestFlaggedCompleted(explicit.completedQuestID) then
             return nil
         end
+        if explicit.requiresItemIDs then
+            -- Depends on other bag items, so Inventory rechecks it on any change.
+            context.dependsOnBagContents = true
+            for _, requiredID in ipairs(explicit.requiresItemIDs) do
+                if (tonumber(self.itemTotals and self.itemTotals[requiredID]) or 0) < 1 then
+                    return nil
+                end
+            end
+            -- Every part carries the same action; offer it once.
+            context.uniqueKey = explicit.uniqueKey
+        end
         if explicit.requireUsable
             and (not IsItemUsable(context.itemID) or self:HasUnmetRequirement(context)) then
             return nil
@@ -1805,6 +1816,36 @@ function addon:ClassifyItem(context)
     if context.hasLoot or IsOpenAction(tooltipText) then
         return "container", "Openable container — click to open"
     end
+end
+
+-- /ifyi why: classify one item from a fresh tooltip read and report each
+-- check that can hide it, so a report from any client shows which one did.
+function addon:ExplainItem(context)
+    local savedCache = self.useScanCache
+    self.useScanCache = nil
+    context.tooltipSnapshot = nil
+    local ok, category, reason = pcall(self.ClassifyItem, self, context)
+    self.useScanCache = savedCache
+    if not ok then
+        return { error = tostring(category) }
+    end
+
+    local snapshot = context.tooltipSnapshot or self:GetTooltipSnapshot(context)
+    local text = snapshot.text or ""
+    return {
+        category = category,
+        reason = reason,
+        complete = snapshot.complete ~= false,
+        hasUseText = HasUseText(text),
+        known = ContainsAny(text, knownText),
+        locked = IsLocked(text),
+        usable = IsItemUsable(context.itemID),
+        unmetRequirement = snapshot.unmetRequirement == true,
+        sawRestrictionText = snapshot.sawRestrictionText == true,
+        explicitRule = self.Rules ~= nil and self.Rules[context.itemID] ~= nil,
+        knowledgeText = IsProfessionKnowledgeItem(text),
+        text = text,
+    }
 end
 
 function addon:NotePendingItemLoad(itemID)

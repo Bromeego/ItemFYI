@@ -57,6 +57,20 @@ addon.Rules = {
     },
 }
 
+-- WoW: Forever Cuergo's Treasure Map: "Use: Join together the Lower, Middle
+-- and Upper Map Fragments." Each fragment has the action, and the spell needs
+-- one of all three, so it is offered once when every fragment is carried.
+local mapFragments = { 9251, 9252, 9253 } -- Upper, Lower, Middle
+for _, itemID in ipairs(mapFragments) do
+    addon.Rules[itemID] = {
+        category = "container",
+        requireUsable = true,
+        requiresItemIDs = mapFragments,
+        uniqueKey = "combine:cuergo-map",
+        reason = "All map fragments ready — click to join",
+    }
+end
+
 addon.WatchedQuestIDs = {}
 
 local function AddTreatise(itemID, completedQuestID)

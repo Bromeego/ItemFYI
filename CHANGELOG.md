@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.61
+
+- WoW: Forever's Upper, Middle and Lower Map Fragments now appear once all
+  three are in your bags, as "All map fragments ready — click to join", to
+  make Cuergo's Treasure Map.
+- New `/ifyi why <item>` command: type it with an item ID or a
+  shift-clicked link to see whether ItemFYI offers that item and which check
+  hides it (category turned off, ignored, skipped, already known, locked,
+  unusable, red requirement line), along with the tooltip text it read.
+  This helps with reports from translated clients.
+
 ## 0.2.60
 
 - Items whose Use: line makes something new, such as WoW: Forever's Wood
