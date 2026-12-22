@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.63
 
 - Midnight profession knowledge items no longer stay missing until a manual
   `/ifyi scan` when the game loads their tooltip in stages, or briefly reports

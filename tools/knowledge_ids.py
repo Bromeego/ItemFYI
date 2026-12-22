@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Rebuild the Midnight profession knowledge ID list in Rules.lua.
 
-Offline maintenance tool. The addon, tools/validate.sh and CI never run it.
+Offline maintenance tool. The addon, tools/validate.sh and CI never rebuild the
+list; validation only runs this script's tests, on made-up tables.
 See "Knowledge item IDs" in CONTRIBUTING.md for where the CSV files come from.
 
 Method

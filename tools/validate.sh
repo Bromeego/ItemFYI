@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 
 python3 tools/release.py
 python3 tests/test_release.py
+# Made-up tables only: this never downloads data or rebuilds the real ID list.
+python3 tests/test_knowledge_ids.py
 
 lua_bin=""
 for candidate in lua5.1 lua luajit; do

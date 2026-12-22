@@ -29,8 +29,8 @@ for the release checks and their tests.
 `Rules.lua` lists the Midnight profession knowledge items whose tooltips are
 read again while their action is still loading. `tools/knowledge_ids.py`
 rebuilds that list from four game tables. It works offline on files you
-download first, and nothing else runs it: not the addon, not
-`tools/validate.sh`, not CI.
+download first. Neither the addon nor `tools/validate.sh` nor CI ever rebuilds
+the list; validation only tests the script, on small made-up tables.
 
 1. From [wago.tools](https://wago.tools/db2), export `ItemSparse`,
    `ItemXItemEffect`, `ItemEffect` and `Spell` as CSV for the **live Retail
@@ -55,8 +55,6 @@ data; remove an entry once the item is on live Retail.
 The script stops if the tables come from different builds, or from a version
 other than the Retail one in `ItemFYI.toc`. To accept that knowingly, pass
 `--allow-mixed-builds` or `--allow-other-build`.
-
-After changing the script, run `python3 tests/test_knowledge_ids.py`.
 
 ## Releasing
 
