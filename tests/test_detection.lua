@@ -2205,6 +2205,69 @@ assert(localized:GetTooltipSnapshot(Context(5007, { hasLoot = false, name = "Cof
     "a localized Use: line should count as a complete tooltip")
 tooltipLines = nil
 
+-- Profession knowledge (#26) waits for its translated action. A bare Use:
+-- prefix is not the action, but any wording after it is, so a client whose
+-- wording is not matched does not retry a finished tooltip.
+for text, complete in pairs({
+    ["Sang séché\nLié quand ramassé"] = false,
+    ["Sang séché\nLié quand ramassé\nUtiliser :"] = false,
+    ["Sang séché\nUtiliser : \nNiveau d'objet 1"] = false,
+    ["Sang séché\nUtiliser : Vous étudiez afin d’augmenter votre connaissance de l’alchimie de Midnight de 1."] = true,
+    ["Sang séché\nUtiliser : Texte inconnu."] = true,
+    ["Sang séché\nDéjà connu"] = true,
+}) do
+    tooltipText = text
+    assert(localized:GetTooltipSnapshot(Context(259189, { name = "Sang séché" })).complete == complete,
+        "wrong knowledge tooltip completeness: " .. text)
+    assert(localized:GetTooltipSnapshot(Context(259187, { name = "Sang séché" })).complete == true,
+        "unlisted items must not wait for a knowledge action: " .. text)
+end
+
+-- Formatting codes are not wording, and a known action cut off anywhere is
+-- still loading. Full sentences in any language are finished.
+local function KnowledgeComplete(prefix, wording, itemID)
+    tooltipText = "Test Item\nBinds when picked up\n" .. prefix .. wording
+    return localized:GetTooltipSnapshot(Context(itemID or 259189, { name = "Test Item" })).complete
+end
+for _, codes in ipairs({ "|r", "|cffffffff|r", " |cnGREEN_FONT_COLOR:|r ", "|T123:0|t", "|n", "|A:icon:1:1|a" }) do
+    assert(KnowledgeComplete("Use: ", codes) == false and KnowledgeComplete("Utiliser : ", codes) == false,
+        "formatting codes alone are not an action: " .. codes)
+end
+assert(KnowledgeComplete("|cff00ff00Use:|r ", "Unknown but finished wording") == true,
+    "formatting around a prefix must not hide its wording")
+local fullActions = {
+    "Study to increase your Midnight Alchemy Knowledge by 1.",
+    "Studieren, um Euer Alchemiewissen von Midnight um 2 zu erhöhen.",
+    "Vous étudiez afin d’augmenter votre connaissance de l’alchimie de Midnight de 2.",
+    "Estudias para aumentar 2 p. tu conocimiento de alquimia de Midnight.",
+    "Estuda para aumentar em 2 o Conhecimento de Alquimia de Midnight.",
+    "Da studiare per aumentare la Conoscenza dell'Alchimia di Midnight di 2.",
+    "Изучить, повышая ваше знание алхимии Midnight на 2.",
+    "연구합니다. 한밤 연금술 지식이 2만큼 증가합니다.",
+    "研究以使你的至暗之夜炼金学知识增加2点。",
+}
+for _, action in ipairs(fullActions) do
+    assert(KnowledgeComplete("Use: ", action), "a full action must be complete: " .. action)
+    local cutOff = 0
+    for length = 1, #action - 1 do
+        local complete = KnowledgeComplete("Use: ", string.sub(action, 1, length))
+        local matched = localized:DescribeSnapshot({ text = string.lower(tooltipText) }).knowledgeText
+        if not complete then cutOff = cutOff + 1 end
+        assert(complete == matched,
+            ("cut off after %d bytes: %s"):format(length, tooltipText))
+    end
+    assert(cutOff > 10, "cut-off actions must be retried: " .. action)
+end
+for _, wording in ipairs({
+    "Estudia para aumentar en 2 tus saberes de Midnight.",
+    "Study to increase your Midnight Alchemy mastery by 1.",
+    "研究後可使你的至暗之夜鍊金術知識提高1點。",
+}) do
+    assert(KnowledgeComplete("Use: ", wording), "an unrecognised full translation is final: " .. wording)
+end
+assert(KnowledgeComplete("Use: ", "Study to increase your", 259187) and KnowledgeComplete("Use: ", "|r", 259187),
+    "items that are not listed must not wait for wording")
+
 -- Recipes: the Recipe item class plus the translated Use: line, with the
 -- usual known, requirement, and usability guards.
 local recipeUse = "Utiliser : Vous apprend à fabriquer un objet de test."

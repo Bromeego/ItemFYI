@@ -376,13 +376,12 @@ function addon:GetIncompleteTooltipRows()
         for slot, entry in pairs(bagSlots) do
             local snapshot = entry.snapshot
             if snapshot and snapshot.complete == false then
-                local retryKey = tostring(bag) .. ":" .. tostring(slot)
                 rows[#rows + 1] = {
                     bag = bag,
                     slot = slot,
                     itemID = entry.itemID,
                     name = (entry.context and entry.context.name) or "Unknown item",
-                    reads = self.tooltipRetries and self.tooltipRetries[retryKey] or 0,
+                    reads = entry.retry and entry.retry.reads or 0,
                     text = (snapshot.text or ""):gsub("[\r\n]+", " / "):sub(1, 80),
                 }
             end
@@ -429,6 +428,54 @@ function addon:FindItemSlot(itemID)
     end
 end
 
+-- Compare a fresh /ifyi why read with what the automatic scan recorded, and
+-- say whether the item is really in the list and on the button (#26).
+function addon:PrintListState(state, bag, slot, key, eligible)
+    if not state then
+        self:Print("Last scan: this slot has not been scanned yet")
+    else
+        local seen = state.snapshot
+        self:Print(("Last scan: %s | tooltip %s | Use: line %s | knowledge text %s | retries: %s%s"):format(
+            state.category or "not offered",
+            not seen and "not read" or (seen.complete and "complete" or "partial"),
+            YesNo(seen and seen.hasUseText), YesNo(seen and seen.knowledgeText), state.retry,
+            state.usabilityPending and " | game reported it unusable" or ""))
+    end
+
+    local listed
+    for index, candidate in ipairs(self.candidates) do
+        if candidate.key == key then
+            listed = ("List: number %d of %d"):format(index, #self.candidates)
+            if candidate.bag ~= bag or candidate.slot ~= slot then
+                listed = listed .. (" (through bag %d slot %d)"):format(candidate.bag, candidate.slot)
+            end
+            break
+        end
+    end
+    if not listed then
+        listed = "List: not in it"
+        if state and state.locked then
+            listed = listed .. " (item is locked or picked up)"
+        elseif eligible then
+            listed = listed .. ", although it can be offered now"
+        end
+    end
+
+    local button = "hidden"
+    if self:IsItemUseBlocked() then
+        button = "hidden while a vendor, bank, mail or trade window is open"
+    elseif self.current then
+        button = ("showing %s"):format(self.current.link or self.current.name or "?")
+    end
+    if self:IsInCombat() then
+        button = button .. ", frozen in combat"
+    end
+    if self.startupScanPending or self.workActive or self.scanPending then
+        button = button .. ", scan still pending"
+    end
+    self:Print(listed .. " | Button: " .. button)
+end
+
 -- /ifyi why <item>: report which check offers or hides an item in the bags.
 function addon:ExplainItemCommand(argument)
     argument = argument or ""
@@ -458,6 +505,7 @@ function addon:ExplainItemCommand(argument)
     end
     context.totalCount = (self.itemTotals and self.itemTotals[itemID]) or context.stackCount
 
+    local state = self:GetSlotState(bag, slot, itemID)
     local result = self:ExplainItem(context)
     local locale = GetLocale and GetLocale() or "?"
     self:Print(("Why: %s (%d), bag %d slot %d, client %s"):format(
@@ -467,9 +515,9 @@ function addon:ExplainItemCommand(argument)
         return
     end
 
+    local key = context.uniqueKey or tostring(itemID)
+    local hiddenBy
     if result.category then
-        local key = context.uniqueKey or tostring(itemID)
-        local hiddenBy
         if not self:IsCategoryEnabled(result.category) then
             hiddenBy = "its category is turned off in settings"
         elseif self.db and self.db.ignored and self.db.ignored[key] then
@@ -478,10 +526,11 @@ function addon:ExplainItemCommand(argument)
             hiddenBy = "it was skipped this session (/ifyi clearskips)"
         end
         self:Print(("Result: %s (%s) — %s"):format(result.category, result.reason or "",
-            hiddenBy and ("but not offered because " .. hiddenBy) or "offered"))
+            hiddenBy and ("but not offered because " .. hiddenBy) or "can be offered"))
     else
         self:Print("Result: not offered")
     end
+    self:PrintListState(state, bag, slot, key, result.category ~= nil and not hiddenBy)
     self:Print(("Checks: tooltip complete %s | Use: line %s | already known %s | locked %s | usable %s | red requirement %s | explicit rule %s | knowledge text %s"):format(
         YesNo(result.complete), YesNo(result.hasUseText), YesNo(result.known),
         YesNo(result.locked), YesNo(result.usable), YesNo(result.unmetRequirement),
@@ -515,10 +564,10 @@ function addon:HandleSlash(input)
         local m = self:GetMetrics()
         local state = (self.startupScanPending and "waiting")
             or (self.workActive and "scanning") or "idle"
-        self:Print(("Scan %s | slots %d | classified %d | tooltips %d (fallback %d, incomplete %d, retries %d) | ticks %d | max tick %.2fms, total %.1fms"):format(
+        self:Print(("Scan %s | slots %d | classified %d | tooltips %d (fallback %d, incomplete %d, retries %d scheduled, %d run) | ticks %d | max tick %.2fms, total %.1fms"):format(
             state, m.slotsInspected or 0, m.itemsClassified or 0,
             m.tooltipSnapshots or 0, m.fallbackTooltips or 0,
-            m.incompleteTooltipReads or 0, m.tooltipRetriesScheduled or 0,
+            m.incompleteTooltipReads or 0, m.tooltipRetriesScheduled or 0, m.tooltipRetriesRun or 0,
             m.workTicks or 0, m.maxTickMs or 0, m.totalTickMs or 0))
     elseif command == "perfitems" then
         self:PrintIncompleteTooltips()

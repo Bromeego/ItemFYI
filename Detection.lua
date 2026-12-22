@@ -346,6 +346,32 @@ local function HasTranslatedUseText(text)
         and string.find(text, localizedUsePrefix, 1, true) ~= nil
 end
 
+-- Drop colour, texture and link codes from lowercased tooltip text.
+local function StripFormatting(text)
+    text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
+    text = string.gsub(text, "|cn[^:|]*:", "")
+    text = string.gsub(text, "|t[^|]*|t", "")
+    text = string.gsub(text, "|a[^|]*|a", "")
+    text = string.gsub(text, "|h[^|]*|h", "")
+    return (string.gsub(text, "|[rhn]", ""))
+end
+
+-- The wording after the first Use: prefix that has any, or nil. A line with
+-- only the prefix, or the prefix and formatting codes, has none yet.
+local function GetUseWording(text)
+    for line in string.gmatch(text, "[^\n]+") do
+        line = StripFormatting(line)
+        local _, last = string.find(line, "%f[%a]use:")
+        if not last and localizedUsePrefix then
+            _, last = string.find(line, localizedUsePrefix, 1, true)
+        end
+        local wording = last and string.match(line, "^%s*(.-)%s*$", last + 1)
+        if wording and wording ~= "" then
+            return wording
+        end
+    end
+end
+
 local function HasExactLine(text, line)
     if not line then
         return false
@@ -1005,6 +1031,49 @@ local function ContainsAny(text, needles)
     return false
 end
 
+-- How the knowledge action starts on each client, lowercased the way
+-- string.lower does it (ASCII only). Used only to notice a cut-off action.
+local knowledgeOpenings = {
+    "study to increase your ",
+    "studieren, um euer ",
+    "vous étudiez afin d",
+    "estudia",
+    "estuda para aumentar ",
+    "da studiare per aumentare ",
+    "Изучить, повышая ваше знание ",
+    "연구합니다. ",
+    "研究以使你的",
+}
+
+-- True for a known knowledge action that stops partway: either inside its
+-- opening words, or after them without the full stop that ends the sentence.
+-- Any other wording counts as loaded, so an unrecognised translation is final.
+local function IsCutOffKnowledgeAction(wording)
+    for _, opening in ipairs(knowledgeOpenings) do
+        if string.sub(opening, 1, #wording) == wording then
+            return true
+        end
+        if string.sub(wording, 1, #opening) == opening then
+            -- Spanish abbreviates points inside the sentence: "aumentar 2 p. tu".
+            return string.find(wording, " p%.$") ~= nil
+                or string.find(wording, "%.$") == nil and string.find(wording, "。$") == nil
+        end
+    end
+    return false
+end
+
+-- Profession knowledge can show its name, binding and requirement lines before
+-- its action loads (#26). Only listed item IDs wait for it. A red requirement
+-- hides the item whatever the action says, and a skill change rereads it.
+local function IsWaitingForKnowledgeUse(self, itemID, text, unmetRequirement)
+    if not (self.KnowledgeRetryItemIDs and self.KnowledgeRetryItemIDs[itemID])
+        or unmetRequirement or IsProfessionKnowledgeItem(text) or ContainsAny(text, knownText) then
+        return false
+    end
+    local wording = GetUseWording(text)
+    return wording == nil or IsCutOffKnowledgeAction(wording)
+end
+
 -- Arsenals such as Weapons of the Lightforged: "Use: Collect the Lightforged
 -- weapon appearances."
 local function IsAppearanceCollectAction(text)
@@ -1264,6 +1333,7 @@ local function DefaultMetrics()
         tooltipSnapshots = 0,
         incompleteTooltipReads = 0,
         tooltipRetriesScheduled = 0,
+        tooltipRetriesRun = 0,
         itemsClassified = 0,
         workTicks = 0,
         maxWorkPerTick = 0,
@@ -1470,10 +1540,13 @@ function addon:GetTooltipSnapshot(context)
         or itemSubType == "housing decor" or itemSubType == "decoration"
     local waitingForDecorUse = decorTooltip and not hasUseText
         and not ContainsAny(text, knownText)
+    local waitingForKnowledgeUse = IsWaitingForKnowledgeUse(self, context.itemID, text,
+        state.unmetRequirement)
     local complete = not tooltipReadFailed
         and not missingRestrictionColor
         and not waitingForCurioUse
         and not waitingForDecorUse
+        and not waitingForKnowledgeUse
         and (hasUseText or IsQuestStartAction(text) or IsRightClickOpen(text)
             or battlePetSpeciesID
             or context.hasLoot == true or inertNameOnlyItemIDs[context.itemID]
@@ -1684,9 +1757,14 @@ function addon:ClassifyItem(context)
         return "curio", "Companion Curio — click to add"
     end
 
-    if IsProfessionKnowledgeItem(tooltipText) and IsItemUsable(context.itemID)
-        and not self:HasUnmetRequirement(context) then
-        return "profession", "Profession knowledge — click to study"
+    if IsProfessionKnowledgeItem(tooltipText) and not self:HasUnmetRequirement(context) then
+        if IsItemUsable(context.itemID) then
+            return "profession", "Profession knowledge — click to study"
+        end
+        -- No red requirement explains this, and IsUsableItem can report false
+        -- while a login scan runs. Inventory rechecks it a few times from the
+        -- same tooltip; an item that stays unusable stays hidden.
+        context.usabilityPending = true
     end
 
     local fishMinimum = GetBulkFishProcessingMinimum(tooltipText)
@@ -1899,14 +1977,29 @@ function addon:ClassifyItem(context)
     end
 end
 
+-- What a stored tooltip snapshot contained, for /ifyi why.
+function addon:DescribeSnapshot(snapshot)
+    local text = snapshot.text or ""
+    return {
+        complete = snapshot.complete ~= false,
+        hasUseText = HasUseText(text),
+        knowledgeText = IsProfessionKnowledgeItem(text),
+        unmetRequirement = snapshot.unmetRequirement == true,
+    }
+end
+
 -- /ifyi why: classify one item from a fresh tooltip read and report each
 -- check that can hide it, so a report from any client shows which one did.
 function addon:ExplainItem(context)
     local savedCache = self.useScanCache
+    local savedMetrics = self.metrics
     self.useScanCache = nil
+    -- Keep this read out of /ifyi perf, which describes the automatic scans.
+    self.metrics = nil
     context.tooltipSnapshot = nil
     local ok, category, reason = pcall(self.ClassifyItem, self, context)
     self.useScanCache = savedCache
+    self.metrics = savedMetrics
     if not ok then
         return { error = tostring(category) }
     end

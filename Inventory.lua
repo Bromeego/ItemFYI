@@ -112,12 +112,6 @@ local function EnsureState(self)
     if not self.retryQueue then
         self.retryQueue = {}
     end
-    if not self.retryQueued then
-        self.retryQueued = {}
-    end
-    if not self.tooltipRetries then
-        self.tooltipRetries = {}
-    end
     if not self.changedTotals then
         self.changedTotals = {}
     end
@@ -195,58 +189,90 @@ local function QueueClassify(self, bag, slot)
     self.classifyQueue[#self.classifyQueue + 1] = { bag = bag, slot = slot }
 end
 
-local function QueueRetry(self, bag, slot)
-    local key = SlotKey(bag, slot)
-    if self.retryQueued[key] then
-        return
-    end
-    self.retryQueued[key] = true
-    self.retryQueue[#self.retryQueue + 1] = { bag = bag, slot = slot }
+-- Retry state of one indexed item: entry.retry = {
+--   reads = incomplete tooltip reads so far,
+--   counts = { [kind] = { scheduled = n, run = n } },
+--   pending = { kind = kind, deferred = true while combat holds it } or nil }.
+-- The table is the item's identity. Replacing, removing or refreshing the item
+-- drops it, so a delayed callback holding the old table can no longer match,
+-- even when an identical item has returned to the slot. pending is the only
+-- live retry, so a slot never has two; a superseded callback does nothing.
+-- Each kind has its own allowance: a tooltip that completes on its last retry
+-- can still wait for usability.
+local function IsPendingRetry(entry, state, pending)
+    return entry ~= nil and entry.retry == state and state.pending == pending
 end
 
+local function RunRetry(self, bag, slot, state, pending)
+    local count = state.counts[pending.kind]
+    count.run = count.run + 1
+    state.pending = nil
+    self:NoteMetric("tooltipRetriesRun")
+    QueueClassify(self, bag, slot)
+end
+
+-- Retries that came due in combat. Reconciliation runs first, so an item that
+-- changed meanwhile has already dropped its retry state.
 local function PromoteRetries(self)
     if not self.retryQueue[1] then
         return
     end
     for index = 1, #self.retryQueue do
         local job = self.retryQueue[index]
-        self.retryQueued[SlotKey(job.bag, job.slot)] = nil
-        if GetEntry(self, job.bag, job.slot) then
-            QueueClassify(self, job.bag, job.slot)
+        if IsPendingRetry(GetEntry(self, job.bag, job.slot), job.state, job.pending) then
+            RunRetry(self, job.bag, job.slot, job.state, job.pending)
         end
     end
     wipe(self.retryQueue)
 end
 
-local function ScheduleTooltipRetry(self, bag, slot, attempt)
-    local entry = GetEntry(self, bag, slot)
-    if not entry then
+local function RetryLimit(kind, snapshot)
+    if kind == "tooltip" and snapshot and snapshot.nameOnly then
+        return MAX_NAME_ONLY_RETRIES
+    end
+    return MAX_TOOLTIP_RETRIES
+end
+
+-- What the slot still waits for, if anything. A partial tooltip comes first:
+-- the other checks need its text, and only it needs a new tooltip read.
+local function RetryKind(entry)
+    if entry.snapshot and entry.snapshot.complete == false then
+        return "tooltip"
+    end
+    return entry.collectionDataPending and "collection"
+        or entry.usabilityPending and "usability" or nil
+end
+
+local function ScheduleRetry(self, bag, slot, entry, kind)
+    local state = entry.retry
+    if state.pending and state.pending.kind == kind then
         return
     end
-    local itemID = entry.itemID
-    local link = entry.link
-    local stackCount = entry.stackCount
-    C_Timer.After(TOOLTIP_RETRY_DELAY * 2 ^ ((attempt or 1) - 1), function()
-        local current = GetEntry(addon, bag, slot)
-        if not current or current.itemID ~= itemID or current.link ~= link
-            or current.stackCount ~= stackCount then
+    local count = state.counts[kind]
+    if not count then
+        count = { scheduled = 0, run = 0 }
+        state.counts[kind] = count
+    end
+    if count.scheduled >= RetryLimit(kind, entry.snapshot) then
+        state.pending = nil
+        return
+    end
+    count.scheduled = count.scheduled + 1
+    local pending = { kind = kind }
+    state.pending = pending
+    self:NoteMetric("tooltipRetriesScheduled")
+    C_Timer.After(TOOLTIP_RETRY_DELAY * 2 ^ (count.scheduled - 1), function()
+        if not IsPendingRetry(GetEntry(addon, bag, slot), state, pending) then
             return
-        end
-        local snapshotIncomplete = current.snapshot and current.snapshot.complete == false
-        if current.snapshot and not snapshotIncomplete and not current.collectionDataPending then
-            return
-        end
-        -- Collection data still loading needs no new tooltip read; keep a
-        -- complete snapshot and only reclassify.
-        if snapshotIncomplete then
-            current.snapshot = nil
         end
         if addon:IsInCombat() then
+            pending.deferred = true
             addon.scanPending = true
-            QueueRetry(addon, bag, slot)
+            addon.retryQueue[#addon.retryQueue + 1] =
+                { bag = bag, slot = slot, state = state, pending = pending }
             return
         end
-        QueueClassify(addon, bag, slot)
+        RunRetry(addon, bag, slot, state, pending)
         if not addon.workActive then
             addon:RunScheduledInventory()
         end
@@ -280,8 +306,6 @@ local function RemoveSlot(self, bag, slot)
     AdjustTotal(self, entry.itemID, -(entry.stackCount or 0))
     self.slotIndex[bag][slot] = nil
     UnqueueClassify(self, bag, slot)
-    self.tooltipRetries[SlotKey(bag, slot)] = nil
-    self.retryQueued[SlotKey(bag, slot)] = nil
     if self.scanCache then
         self.scanCache[SlotKey(bag, slot)] = nil
     end
@@ -308,8 +332,6 @@ function addon:ClearInventoryState()
     self.classifyHead = 1
     self.classifyQueued = {}
     self.retryQueue = {}
-    self.retryQueued = {}
-    self.tooltipRetries = {}
     self.changedTotals = {}
     self.workActive = false
     self.initialScanActive = false
@@ -371,7 +393,7 @@ function addon:NoteItemRefresh(itemID, keepTooltip)
             if entry.itemID == itemID then
                 entry.snapshot = nil
                 entry.classified = false
-                self.tooltipRetries[SlotKey(bag, slot)] = nil
+                entry.retry = nil
             end
         end
     end
@@ -484,7 +506,7 @@ local function ClearSnapshots(self)
                 entry.category = nil
                 entry.reason = nil
                 entry.uniqueKey = nil
-                self.tooltipRetries[SlotKey(bag, slot)] = nil
+                entry.retry = nil
             end
         end
     end
@@ -628,13 +650,14 @@ local function ReconcileSlot(self, bag, slot)
         existing.petSpeciesID = nil
         existing.dependsOnBagContents = nil
         existing.collectionDataPending = nil
+        existing.usabilityPending = nil
         -- A new item can already be on the cursor. Index it hidden, so the
         -- ITEM_LOCK_CHANGED from putting it back in place restores it.
         existing.locked = info.isLocked == true or nil
         existing.bag = bag
         existing.slot = slot
         AdjustTotal(self, fingerprint.itemID, fingerprint.stackCount)
-        self.tooltipRetries[SlotKey(bag, slot)] = nil
+        existing.retry = nil
         if self.scanCache then
             self.scanCache[SlotKey(bag, slot)] = nil
         end
@@ -645,7 +668,10 @@ local function ReconcileSlot(self, bag, slot)
             existing.locked = nil
             self.rebuildNeeded = true
         end
-        if not existing.classified then
+        -- An unresolved slot with a retry on the way waits for it, so a burst
+        -- of bag events costs no extra reads. Once its retries are used up,
+        -- each later change to the bag checks it once more.
+        if not existing.classified and not (existing.retry and existing.retry.pending) then
             QueueClassify(self, bag, slot)
         end
     end
@@ -792,6 +818,40 @@ function addon:RebuildCandidates()
     self:SetCandidate(candidates[1], #candidates)
 end
 
+-- Read-only view of what the automatic scan recorded for a slot, for
+-- /ifyi why. Returns nil when the slot is not indexed with that item.
+function addon:GetSlotState(bag, slot, itemID)
+    local entry = GetEntry(self, bag, slot)
+    if not entry or entry.itemID ~= itemID then
+        return nil
+    end
+    local snapshot = entry.snapshot
+    local queued = self.classifyQueued and self.classifyQueued[SlotKey(bag, slot)]
+    local kind = RetryKind(entry)
+    local retry = queued and "check queued now" or "none needed"
+    if kind then
+        local state = entry.retry
+        local count = state and state.counts[kind] or { scheduled = 0, run = 0 }
+        local limit = RetryLimit(kind, snapshot)
+        local pending = state and state.pending
+        local status = "exhausted"
+        if queued then
+            status = "check queued now"
+        elseif pending then
+            status = pending.deferred and "1 waiting for combat to end" or "1 pending"
+        end
+        retry = ("%s, %d of %d scheduled, %d run, %s"):format(
+            kind, count.scheduled, limit, count.run, status)
+    end
+    return {
+        snapshot = snapshot and self:DescribeSnapshot(snapshot),
+        category = entry.category,
+        locked = entry.locked == true,
+        usabilityPending = entry.usabilityPending == true,
+        retry = retry,
+    }
+end
+
 local function ClassifySlot(self, bag, slot)
     local entry = GetEntry(self, bag, slot)
     if not entry then
@@ -838,35 +898,47 @@ local function ClassifySlot(self, bag, slot)
     entry.petSpeciesID = context.petSpeciesID
     entry.dependsOnBagContents = context.dependsOnBagContents or nil
     entry.collectionDataPending = context.collectionDataPending or nil
+    entry.usabilityPending = context.usabilityPending or nil
     entry.classified = true
     entry.category = category
     entry.reason = itemReason
     self.rebuildNeeded = true
 
-    local key = SlotKey(bag, slot)
-    local tooltipIncomplete = snapshot and snapshot.complete == false
-    -- Collection data that has not loaded yet (a mount journal entry) uses
-    -- the same bounded retries as a partial tooltip.
-    if tooltipIncomplete or entry.collectionDataPending then
-        local retries = (self.tooltipRetries[key] or 0) + 1
-        self.tooltipRetries[key] = retries
-        -- Item info is already available here. Asking ITEM_DATA_LOAD_RESULT to
-        -- restart the slot would reset retries and loop until the Use: line
-        -- appears. Request load once as a hint, and rely on bounded delays.
-        if tooltipIncomplete and retries == 1 and C_Item and C_Item.RequestLoadItemDataByID then
-            C_Item.RequestLoadItemDataByID(context.itemID)
+    -- Collection data that has not loaded yet (a mount journal entry), or a
+    -- knowledge item reported unusable, uses the same bounded delays as a
+    -- partial tooltip but reuses the complete snapshot.
+    local kind = RetryKind(entry)
+    local state = entry.retry
+    if kind then
+        if not state then
+            state = { reads = 0, counts = {} }
+            entry.retry = state
         end
         if not category then
             entry.classified = false
         end
-        local maxRetries = tooltipIncomplete and snapshot.nameOnly and MAX_NAME_ONLY_RETRIES
-            or MAX_TOOLTIP_RETRIES
-        if retries <= maxRetries then
-            self:NoteMetric("tooltipRetriesScheduled")
-            ScheduleTooltipRetry(self, bag, slot, retries)
+    end
+    if kind == "tooltip" then
+        state.reads = state.reads + 1
+        -- Item info is already available here. Asking ITEM_DATA_LOAD_RESULT to
+        -- restart the slot would reset retries and loop until the Use: line
+        -- appears. Request load once as a hint, and rely on bounded delays.
+        if state.reads == 1 and C_Item and C_Item.RequestLoadItemDataByID then
+            C_Item.RequestLoadItemDataByID(context.itemID)
         end
-    else
-        self.tooltipRetries[key] = nil
+    elseif state then
+        state.reads = 0
+        state.counts.tooltip = nil
+    end
+    if state and not entry.collectionDataPending then
+        state.counts.collection = nil
+    end
+    -- The usability allowance is kept for as long as the item stays in the
+    -- slot, so a result that keeps changing cannot earn new retries.
+    if kind then
+        ScheduleRetry(self, bag, slot, entry, kind)
+    elseif state then
+        state.pending = nil
     end
 end
 

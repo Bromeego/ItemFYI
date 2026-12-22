@@ -24,6 +24,38 @@ Lua that accepts syntax WoW rejects, and prints a warning.
 It also runs on version tags and checks release metadata. Python 3 is required
 for the release checks and their tests.
 
+## Knowledge item IDs
+
+`Rules.lua` lists the Midnight profession knowledge items whose tooltips are
+read again while their action is still loading. `tools/knowledge_ids.py`
+rebuilds that list from four game tables. It works offline on files you
+download first. Neither the addon nor `tools/validate.sh` nor CI ever rebuilds
+the list; validation only tests the script, on small made-up tables.
+
+1. From [wago.tools](https://wago.tools/db2), export `ItemSparse`,
+   `ItemXItemEffect`, `ItemEffect` and `Spell` as CSV for the **live Retail
+   build**, for example `https://wago.tools/db2/Spell/csv?build=12.1.7.71586`.
+   Without `?build=`, the site serves its newest build, which can be a test
+   build, and not always the same one for every table.
+2. Put them in an empty folder and keep the downloaded names, which hold the
+   build (`Spell.12.1.7.71586.csv`).
+3. Run `python3 tools/knowledge_ids.py <folder>`. It lists additions (`+`),
+   removals (`-`) and exclusions, and exits with 1 if `Rules.lua` differs.
+4. Check the changes, then run it again with `--write` and update the count in
+   `tests/test_rules.lua`.
+
+The tables are joined as `ItemSparse.ID` → `ItemXItemEffect.ItemID`,
+`ItemEffectID` → `ItemEffect.ID`, `SpellID` → `Spell.ID`. An item is kept when
+a linked spell's English description matches `study to increase your
+.*knowledge by` (any case) and its `ExpansionID` is 11 (Midnight). Items with
+an explicit rule in `Rules.lua` (the treatises) and items in the script's
+`EXCLUDED` table are left out. `EXCLUDED` holds items seen only in test-build
+data; remove an entry once the item is on live Retail.
+
+The script stops if the tables come from different builds, or from a version
+other than the Retail one in `ItemFYI.toc`. To accept that knowingly, pass
+`--allow-mixed-builds` or `--allow-other-build`.
+
 ## Releasing
 
 Keep `## Version:` in `ItemFYI.toc` as a real version number (for example

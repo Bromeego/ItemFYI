@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.63
+
+- Midnight profession knowledge items no longer stay missing until a manual
+  `/ifyi scan` when the game loads their tooltip in stages, or briefly reports
+  them as unusable (#26). ItemFYI now checks such an item again a few times,
+  then stops.
+- `/ifyi why` also shows what the last automatic scan recorded, whether the
+  item is in the list, and what the button is showing.
+
 ## 0.2.62
 
 - Items whose Use: line says "Join together ..." now appear as "All parts
