@@ -1397,6 +1397,329 @@ assert(addon.current and addon.current.category == "pet",
 assert(Metrics().tooltipSnapshots == 0 and Metrics().slotsInspected == 0,
     "toggling the pet filter must reuse cached tooltips")
 C_PetJournal.GetNumCollectedInfo = nil
+
+-- Profession knowledge whose tooltip or usability loads late (#26). The real
+-- items are class 15/4 (Miscellaneous/Other), like thousands of others.
+do
+    local savedIsUsable = C_Item.IsUsableItem
+    local savedRequest = C_Item.RequestLoadItemDataByID
+    local unusable, loadRequests = {}, 0
+    C_Item.IsUsableItem = function(itemID) return not unusable[itemID] end
+    C_Item.RequestLoadItemDataByID = function() loadRequests = loadRequests + 1 end
+    local white, red = { r = 1, g = 1, b = 1 }, { r = 1, g = 0.125, b = 0.125 }
+
+    local function Stage(itemID, stage, requirementColor)
+        local name = "Knowledge " .. itemID
+        itemData[itemID] = { name = name, classID = 15, subclassID = 4 }
+        local lines = { { leftText = name } }
+        if stage ~= "name" then
+            lines[2] = { leftText = "Binds when picked up" }
+            if requirementColor then
+                lines[#lines + 1] = { leftText = "Requires Midnight Alchemy (1)", leftColor = requirementColor }
+            end
+        end
+        if stage == "prefix" then
+            lines[#lines + 1] = { leftText = "Use:" }
+        elseif stage == "ready" then
+            lines[#lines + 1] = { leftText = "Use: Study to increase your Midnight Alchemy Knowledge by 1." }
+        elseif stage == "known" then
+            lines[#lines + 1] = { leftText = "Already known" }
+        end
+        tooltipByItem[itemID] = lines
+    end
+    local function BagEvent()
+        eventFrame.scripts.OnEvent(eventFrame, "BAG_UPDATE", 0)
+        eventFrame.scripts.OnEvent(eventFrame, "BAG_UPDATE_DELAYED")
+    end
+    -- Run queued work but not the retry timers, which all wait 0.45 s or more.
+    local function Settle()
+        for _ = 1, 50 do
+            local due, later = {}, {}
+            for _, timer in ipairs(timers) do
+                local isRetry = timer.delay >= 0.45
+                table.insert(isRetry and later or due, timer)
+            end
+            if #due == 0 then return end
+            timers = later
+            for _, timer in ipairs(due) do timer.callback() end
+        end
+        error("inventory work did not settle")
+    end
+    local function Drain()
+        for _ = 1, 50 do
+            if #timers == 0 then return end
+            FireTimers()
+        end
+        error("timers did not settle")
+    end
+    local function Reset()
+        for bag = 0, 5 do
+            bags[bag], bagSlotCounts[bag] = {}, 0
+        end
+        addon:ClearInventoryState()
+        addon.sessionSkipped = {}
+        addon.itemUseBlocks = {}
+        addon.startupScanPending = false
+        unusable, timers, loadRequests = {}, {}, 0
+        addon:ResetMetrics()
+    end
+    local function Listed(itemID)
+        local found = 0
+        for _, candidate in ipairs(addon.candidates) do
+            if candidate.itemID == itemID then found = found + 1 end
+        end
+        return found
+    end
+
+    -- Every partial stage recovers from login and from loot, without a scan.
+    for _, stage in ipairs({ "partial", "prefix", "name" }) do
+        for _, login in ipairs({ true, false }) do
+            for _, color in ipairs({ false, white }) do
+                Reset()
+                Stage(259189, stage, color or nil)
+                Stage(259195, stage, color or nil)
+                Stage(263456, "ready", color or nil)
+                SetSlot(0, 1, 259189)
+                SetSlot(0, 2, 259195)
+                SetSlot(0, 3, 263456)
+                if login then
+                    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_LOGIN")
+                    FireTimers()
+                else
+                    BagEvent()
+                end
+                Settle()
+                assert(#addon.candidates == 1 and addon.current.itemID == 263456,
+                    "a partial knowledge tooltip must not be offered: " .. stage)
+                assert(#timers == 2 and addon.slotIndex[0][1].snapshot.complete == false,
+                    "each partial knowledge slot should queue one retry: " .. stage)
+                assert(addon:GetSlotTooltipCache(addon.slotIndex[0][1].context) == nil,
+                    "a partial knowledge tooltip must not enter the slot cache: " .. stage)
+                local inspected = Metrics().slotsInspected
+                Stage(259189, "ready", color or nil)
+                Stage(259195, "ready", color or nil)
+                Drain()
+                assert(#addon.candidates == 3 and addon.current.itemID == 259189,
+                    "late knowledge tooltips must be offered without a manual scan: " .. stage)
+                assert(Metrics().slotsInspected == inspected, "knowledge retries must not rescan bags")
+                assert(Metrics().tooltipSnapshots == 5 and Metrics().tooltipRetriesScheduled == 2,
+                    "resolved knowledge must stop retrying: " .. stage)
+            end
+        end
+    end
+
+    -- Name only, then name and binding, then the action.
+    Reset()
+    Stage(259189, "name")
+    SetSlot(0, 1, 259189)
+    BagEvent()
+    Settle()
+    Stage(259189, "partial")
+    FireTimers()
+    Settle()
+    assert(addon.current == nil and #timers == 1, "a second partial stage must keep waiting")
+    Stage(259189, "ready")
+    Drain()
+    assert(Listed(259189) == 1 and Metrics().tooltipSnapshots == 3, "staged tooltips must resolve")
+
+    -- An action that never loads stops after four retries. Later bag events
+    -- reread only that slot and start no new timers; load events do nothing.
+    Reset()
+    Stage(259189, "partial")
+    SetSlot(0, 1, 259189)
+    BagEvent()
+    Drain()
+    assert(Metrics().tooltipSnapshots == 5 and Metrics().tooltipRetriesScheduled == 4 and loadRequests == 1,
+        "missing knowledge actions must stop after four retries")
+    eventFrame.scripts.OnEvent(eventFrame, "ITEM_DATA_LOAD_RESULT", 259189, true)
+    eventFrame.scripts.OnEvent(eventFrame, "GET_ITEM_INFO_RECEIVED", 259189, true)
+    assert(#timers == 0 and not addon:HasInventoryWork(), "load events must not restart exhausted retries")
+    BagEvent()
+    Drain()
+    assert(Metrics().tooltipSnapshots == 6 and Metrics().tooltipRetriesScheduled == 4 and loadRequests == 1,
+        "a bag event after exhaustion must reread the slot once without new retries")
+    Stage(259189, "ready")
+    BagEvent()
+    Drain()
+    assert(Listed(259189) == 1, "a bag event after exhaustion can still find the action")
+
+    -- Bag events during the wait share the budget and never duplicate the offer.
+    Reset()
+    Stage(259189, "partial")
+    SetSlot(0, 1, 259189)
+    for _ = 1, 8 do
+        BagEvent()
+        Settle()
+    end
+    assert(Metrics().tooltipRetriesScheduled == 4 and #timers == 4, "bag bursts must not extend the budget")
+    Stage(259189, "ready")
+    Drain()
+    assert(Listed(259189) == 1 and #timers == 0, "overlapping retries must produce one offer")
+
+    -- A pending retry must not touch an item that replaced the slot.
+    Reset()
+    Stage(259189, "partial")
+    SetSlot(0, 1, 259189)
+    BagEvent()
+    Settle()
+    SetSlot(0, 1, 1200)
+    BagEvent()
+    Settle()
+    local reads = Metrics().tooltipSnapshots
+    Drain()
+    assert(Metrics().tooltipSnapshots == reads and #addon.candidates == 0,
+        "a stale retry must not reread a replaced slot")
+
+    -- A retry that comes due in combat resumes afterwards.
+    Reset()
+    Stage(259189, "partial")
+    SetSlot(0, 1, 259189)
+    BagEvent()
+    Settle()
+    inCombat = true
+    FireTimers()
+    assert(#timers == 0 and addon.scanPending, "a knowledge retry must wait for combat to end")
+    Stage(259189, "ready")
+    inCombat = false
+    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
+    Drain()
+    assert(Listed(259189) == 1, "a knowledge retry deferred by combat must resume")
+
+    -- Red requirements, known items and unlisted look-alikes never wait.
+    for label, setup in pairs({
+        red = function() Stage(259189, "partial", red) return 259189 end,
+        redReady = function() Stage(259189, "ready", red) return 259189 end,
+        known = function() Stage(259189, "known") return 259189 end,
+        unlisted = function() Stage(259187, "partial", white) return 259187 end,
+    }) do
+        Reset()
+        local itemID = setup()
+        unusable[itemID] = label == "redReady"
+        SetSlot(0, 1, itemID)
+        BagEvent()
+        Drain()
+        assert(Metrics().tooltipSnapshots == 1 and Metrics().tooltipRetriesScheduled == 0
+            and #addon.candidates == 0, "must be read once and stay hidden: " .. label)
+    end
+    -- Learning the profession afterwards restores a red item.
+    Reset()
+    Stage(259189, "partial", red)
+    SetSlot(0, 1, 259189)
+    BagEvent()
+    Drain()
+    Stage(259189, "ready", white)
+    eventFrame.scripts.OnEvent(eventFrame, "SKILL_LINES_CHANGED")
+    Drain()
+    assert(Listed(259189) == 1, "a skill change must reread a red requirement")
+
+    -- Complete text but a false usability result: recheck from the same
+    -- tooltip, a bounded number of times, and keep a permanent false hidden.
+    for _, recovers in ipairs({ true, false }) do
+        Reset()
+        Stage(259189, "ready", white)
+        unusable[259189] = true
+        SetSlot(0, 1, 259189)
+        BagEvent()
+        Settle()
+        assert(#addon.candidates == 0 and #timers == 1, "unusable knowledge must stay hidden and wait")
+        FireTimers()
+        Settle()
+        if recovers then unusable[259189] = nil end
+        Drain()
+        assert(Listed(259189) == (recovers and 1 or 0), "usability must decide the offer")
+        assert(Metrics().tooltipSnapshots == 1 and loadRequests == 0,
+            "usability rechecks must reuse the complete tooltip")
+        assert(Metrics().tooltipRetriesScheduled == (recovers and 2 or 4), "usability rechecks must be bounded")
+    end
+
+    -- Recovery respects skips, ignores, categories and vendor windows.
+    for _, filter in ipairs({ "skip", "ignore", "category", "vendor", "removed" }) do
+        Reset()
+        Stage(259189, "partial")
+        SetSlot(0, 1, 259189)
+        BagEvent()
+        Settle()
+        if filter == "skip" then addon.sessionSkipped["259189"] = true end
+        if filter == "ignore" then addon.db.ignored["259189"] = { name = "x" } end
+        if filter == "category" then addon.db.categories.profession = false end
+        if filter == "vendor" then eventFrame.scripts.OnEvent(eventFrame, "MERCHANT_SHOW") end
+        if filter == "removed" then
+            SetSlot(0, 1, nil)
+            BagEvent()
+        end
+        Stage(259189, "ready")
+        Drain()
+        assert(addon.current == nil, "a recovered item must not bypass: " .. filter)
+        assert(Listed(259189) == (filter == "vendor" and 1 or 0), "wrong list after recovery: " .. filter)
+        if filter == "vendor" then
+            eventFrame.scripts.OnEvent(eventFrame, "MERCHANT_CLOSED")
+            Drain()
+            assert(addon.current and addon.current.itemID == 259189, "closing the vendor must show the item")
+        end
+        addon.db.ignored["259189"] = nil
+        addon.db.categories.profession = true
+    end
+
+    -- /ifyi why separates the automatic result from its own fresh read, and
+    -- changes neither the list, the slot state nor the metrics.
+    local savedPrint = addon.Print
+    local function Why(itemID)
+        local printed = {}
+        addon.Print = function(_, message) printed[#printed + 1] = message end
+        addon:HandleSlash("why " .. itemID)
+        addon.Print = savedPrint
+        return table.concat(printed, "\n")
+    end
+    local function Expect(text, wanted)
+        assert(text:find(wanted, 1, true), ("why should say %q:\n%s"):format(wanted, text))
+    end
+    Reset()
+    Stage(259189, "partial")
+    Stage(263456, "ready")
+    SetSlot(0, 1, 259189)
+    SetSlot(0, 2, 263456)
+    BagEvent()
+    Drain()
+    Stage(259189, "ready")
+    local entry = addon.slotIndex[0][1]
+    local snapshot, metricReads = entry.snapshot, Metrics().tooltipSnapshots
+    local why = Why(259189)
+    Expect(why, "can be offered")
+    Expect(why, "Last scan: not offered | tooltip partial | Use: line no | knowledge text no | retries gave up after 4")
+    Expect(why, "List: not in it, although it can be offered now | Button: showing item:263456")
+    assert(entry.snapshot == snapshot and entry.category == nil and #addon.candidates == 1
+        and Metrics().tooltipSnapshots == metricReads and #timers == 0 and not addon:HasInventoryWork(),
+        "why must not change the list, slot state, metrics or queue")
+    BagEvent()
+    Settle()
+    SetSlot(0, 3, 259189)
+    BagEvent()
+    Drain()
+    why = Why(259189)
+    Expect(why, "retries none needed")
+    Expect(why, "List: number 1 of 2 | Button: showing item:259189")
+    bags[0][1].isLocked = true
+    BagEvent()
+    Drain()
+    Expect(Why(259189), "List: number 1 of 2 (through bag 0 slot 3)")
+    eventFrame.scripts.OnEvent(eventFrame, "MERCHANT_SHOW")
+    Drain()
+    Expect(Why(259189), "Button: hidden while a vendor")
+    eventFrame.scripts.OnEvent(eventFrame, "MERCHANT_CLOSED")
+    Drain()
+    Reset()
+    unusable[259189] = true
+    SetSlot(0, 1, 259189)
+    Expect(Why(259189), "Last scan: this slot has not been scanned yet")
+    BagEvent()
+    Settle()
+    Expect(Why(259189), "retries waiting, 1 of 4 | game reported it unusable")
+
+    C_Item.IsUsableItem = savedIsUsable
+    C_Item.RequestLoadItemDataByID = savedRequest
+    Reset()
+end
+
 SetSlot(0, 1, 100, 1, { hasLoot = true })
 SetSlot(0, 2, 200, 1, { hasLoot = true })
 SetSlot(1, 1, 268650, 5)

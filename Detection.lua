@@ -346,6 +346,18 @@ local function HasTranslatedUseText(text)
         and string.find(text, localizedUsePrefix, 1, true) ~= nil
 end
 
+-- A Use: line whose wording has arrived, not only its prefix.
+local function HasUseAction(text)
+    if string.find(text, "%f[%a]use:[ \t]*[^%s]") then
+        return true
+    end
+    if localizedUsePrefix then
+        local _, last = string.find(text, localizedUsePrefix, 1, true)
+        return last ~= nil and string.find(text, "^[ \t]*[^%s]", last + 1) ~= nil
+    end
+    return false
+end
+
 local function HasExactLine(text, line)
     if not line then
         return false
@@ -1005,6 +1017,17 @@ local function ContainsAny(text, needles)
     return false
 end
 
+-- Profession knowledge can show its name, binding and requirement lines before
+-- its action loads (#26). Only listed item IDs wait for it. A red requirement
+-- hides the item whatever the action says, and a skill change rereads it.
+local function IsWaitingForKnowledgeUse(self, itemID, text, unmetRequirement)
+    return self.KnowledgeRetryItemIDs ~= nil and self.KnowledgeRetryItemIDs[itemID] == true
+        and not unmetRequirement
+        and not HasUseAction(text)
+        and not IsProfessionKnowledgeItem(text)
+        and not ContainsAny(text, knownText)
+end
+
 -- Arsenals such as Weapons of the Lightforged: "Use: Collect the Lightforged
 -- weapon appearances."
 local function IsAppearanceCollectAction(text)
@@ -1470,10 +1493,13 @@ function addon:GetTooltipSnapshot(context)
         or itemSubType == "housing decor" or itemSubType == "decoration"
     local waitingForDecorUse = decorTooltip and not hasUseText
         and not ContainsAny(text, knownText)
+    local waitingForKnowledgeUse = IsWaitingForKnowledgeUse(self, context.itemID, text,
+        state.unmetRequirement)
     local complete = not tooltipReadFailed
         and not missingRestrictionColor
         and not waitingForCurioUse
         and not waitingForDecorUse
+        and not waitingForKnowledgeUse
         and (hasUseText or IsQuestStartAction(text) or IsRightClickOpen(text)
             or battlePetSpeciesID
             or context.hasLoot == true or inertNameOnlyItemIDs[context.itemID]
@@ -1684,9 +1710,14 @@ function addon:ClassifyItem(context)
         return "curio", "Companion Curio — click to add"
     end
 
-    if IsProfessionKnowledgeItem(tooltipText) and IsItemUsable(context.itemID)
-        and not self:HasUnmetRequirement(context) then
-        return "profession", "Profession knowledge — click to study"
+    if IsProfessionKnowledgeItem(tooltipText) and not self:HasUnmetRequirement(context) then
+        if IsItemUsable(context.itemID) then
+            return "profession", "Profession knowledge — click to study"
+        end
+        -- No red requirement explains this, and IsUsableItem can report false
+        -- while a login scan runs. Inventory rechecks it a few times from the
+        -- same tooltip; an item that stays unusable stays hidden.
+        context.usabilityPending = true
     end
 
     local fishMinimum = GetBulkFishProcessingMinimum(tooltipText)
@@ -1899,14 +1930,29 @@ function addon:ClassifyItem(context)
     end
 end
 
+-- What a stored tooltip snapshot contained, for /ifyi why.
+function addon:DescribeSnapshot(snapshot)
+    local text = snapshot.text or ""
+    return {
+        complete = snapshot.complete ~= false,
+        hasUseText = HasUseText(text),
+        knowledgeText = IsProfessionKnowledgeItem(text),
+        unmetRequirement = snapshot.unmetRequirement == true,
+    }
+end
+
 -- /ifyi why: classify one item from a fresh tooltip read and report each
 -- check that can hide it, so a report from any client shows which one did.
 function addon:ExplainItem(context)
     local savedCache = self.useScanCache
+    local savedMetrics = self.metrics
     self.useScanCache = nil
+    -- Keep this read out of /ifyi perf, which describes the automatic scans.
+    self.metrics = nil
     context.tooltipSnapshot = nil
     local ok, category, reason = pcall(self.ClassifyItem, self, context)
     self.useScanCache = savedCache
+    self.metrics = savedMetrics
     if not ok then
         return { error = tostring(category) }
     end

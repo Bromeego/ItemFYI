@@ -233,11 +233,12 @@ local function ScheduleTooltipRetry(self, bag, slot, attempt)
             return
         end
         local snapshotIncomplete = current.snapshot and current.snapshot.complete == false
-        if current.snapshot and not snapshotIncomplete and not current.collectionDataPending then
+        if current.snapshot and not snapshotIncomplete and not current.collectionDataPending
+            and not current.usabilityPending then
             return
         end
-        -- Collection data still loading needs no new tooltip read; keep a
-        -- complete snapshot and only reclassify.
+        -- Collection data or usability still loading needs no new tooltip
+        -- read; keep a complete snapshot and only reclassify.
         if snapshotIncomplete then
             current.snapshot = nil
         end
@@ -628,6 +629,7 @@ local function ReconcileSlot(self, bag, slot)
         existing.petSpeciesID = nil
         existing.dependsOnBagContents = nil
         existing.collectionDataPending = nil
+        existing.usabilityPending = nil
         -- A new item can already be on the cursor. Index it hidden, so the
         -- ITEM_LOCK_CHANGED from putting it back in place restores it.
         existing.locked = info.isLocked == true or nil
@@ -792,6 +794,39 @@ function addon:RebuildCandidates()
     self:SetCandidate(candidates[1], #candidates)
 end
 
+local function MaxRetries(snapshot)
+    if snapshot and snapshot.complete == false and snapshot.nameOnly then
+        return MAX_NAME_ONLY_RETRIES
+    end
+    return MAX_TOOLTIP_RETRIES
+end
+
+-- Read-only view of what the automatic scan recorded for a slot, for
+-- /ifyi why. Returns nil when the slot is not indexed with that item.
+function addon:GetSlotState(bag, slot, itemID)
+    local entry = GetEntry(self, bag, slot)
+    if not entry or entry.itemID ~= itemID then
+        return nil
+    end
+    local snapshot = entry.snapshot
+    local reads = self.tooltipRetries and self.tooltipRetries[SlotKey(bag, slot)] or 0
+    local retry = "none needed"
+    if self.classifyQueued and self.classifyQueued[SlotKey(bag, slot)] then
+        retry = "queued now"
+    elseif reads > 0 then
+        local limit = MaxRetries(snapshot)
+        retry = reads > limit and ("gave up after %d"):format(limit)
+            or ("waiting, %d of %d"):format(reads, limit)
+    end
+    return {
+        snapshot = snapshot and self:DescribeSnapshot(snapshot),
+        category = entry.category,
+        locked = entry.locked == true,
+        usabilityPending = entry.usabilityPending == true,
+        retry = retry,
+    }
+end
+
 local function ClassifySlot(self, bag, slot)
     local entry = GetEntry(self, bag, slot)
     if not entry then
@@ -838,6 +873,7 @@ local function ClassifySlot(self, bag, slot)
     entry.petSpeciesID = context.petSpeciesID
     entry.dependsOnBagContents = context.dependsOnBagContents or nil
     entry.collectionDataPending = context.collectionDataPending or nil
+    entry.usabilityPending = context.usabilityPending or nil
     entry.classified = true
     entry.category = category
     entry.reason = itemReason
@@ -845,9 +881,10 @@ local function ClassifySlot(self, bag, slot)
 
     local key = SlotKey(bag, slot)
     local tooltipIncomplete = snapshot and snapshot.complete == false
-    -- Collection data that has not loaded yet (a mount journal entry) uses
-    -- the same bounded retries as a partial tooltip.
-    if tooltipIncomplete or entry.collectionDataPending then
+    -- Collection data that has not loaded yet (a mount journal entry), or a
+    -- knowledge item reported unusable, uses the same bounded retries as a
+    -- partial tooltip.
+    if tooltipIncomplete or entry.collectionDataPending or entry.usabilityPending then
         local retries = (self.tooltipRetries[key] or 0) + 1
         self.tooltipRetries[key] = retries
         -- Item info is already available here. Asking ITEM_DATA_LOAD_RESULT to
@@ -859,9 +896,7 @@ local function ClassifySlot(self, bag, slot)
         if not category then
             entry.classified = false
         end
-        local maxRetries = tooltipIncomplete and snapshot.nameOnly and MAX_NAME_ONLY_RETRIES
-            or MAX_TOOLTIP_RETRIES
-        if retries <= maxRetries then
+        if retries <= MaxRetries(snapshot) then
             self:NoteMetric("tooltipRetriesScheduled")
             ScheduleTooltipRetry(self, bag, slot, retries)
         end

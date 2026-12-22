@@ -2205,6 +2205,24 @@ assert(localized:GetTooltipSnapshot(Context(5007, { hasLoot = false, name = "Cof
     "a localized Use: line should count as a complete tooltip")
 tooltipLines = nil
 
+-- Profession knowledge (#26) waits for its translated action. A bare Use:
+-- prefix is not the action, but any wording after it is, so a client whose
+-- wording is not matched does not retry a finished tooltip.
+for text, complete in pairs({
+    ["Sang séché\nLié quand ramassé"] = false,
+    ["Sang séché\nLié quand ramassé\nUtiliser :"] = false,
+    ["Sang séché\nUtiliser : \nNiveau d'objet 1"] = false,
+    ["Sang séché\nUtiliser : Vous étudiez afin d’augmenter votre connaissance de l’alchimie de Midnight de 1."] = true,
+    ["Sang séché\nUtiliser : Texte inconnu."] = true,
+    ["Sang séché\nDéjà connu"] = true,
+}) do
+    tooltipText = text
+    assert(localized:GetTooltipSnapshot(Context(259189, { name = "Sang séché" })).complete == complete,
+        "wrong knowledge tooltip completeness: " .. text)
+    assert(localized:GetTooltipSnapshot(Context(259187, { name = "Sang séché" })).complete == true,
+        "unlisted items must not wait for a knowledge action: " .. text)
+end
+
 -- Recipes: the Recipe item class plus the translated Use: line, with the
 -- usual known, requirement, and usability guards.
 local recipeUse = "Utiliser : Vous apprend à fabriquer un objet de test."

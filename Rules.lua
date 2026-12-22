@@ -137,6 +137,27 @@ AddTreatise(245762, 95135) -- Mining
 AddTreatise(245828, 95136) -- Skinning
 AddTreatise(245756, 95137) -- Tailoring
 
+-- Midnight profession knowledge items ("Use: Study to increase your Midnight
+-- Alchemy Knowledge by 1."), as inclusive item-ID ranges. This is only a hint
+-- that a tooltip without its action is still loading (#26): it allows the
+-- bounded tooltip retries and never offers an item. Nothing else known before
+-- the action loads identifies these items; their class (Miscellaneous/Other)
+-- is shared with thousands of others. Every ID was checked against the item
+-- and spell tables of the Retail client. Treatises have rules above instead.
+addon.KnowledgeRetryItemIDs = {}
+for _, range in ipairs({
+    { 237496, 237496 }, { 237506, 237507 }, { 238465, 238475 }, { 238532, 238563 },
+    { 238572, 238603 }, { 238612, 238619 }, { 238625, 238635 }, { 246320, 246335 },
+    { 250360, 250360 }, { 250443, 250445 }, { 250922, 250924 }, { 257599, 257601 },
+    { 258410, 258411 }, { 259188, 259203 }, { 262644, 262646 }, { 263454, 263464 },
+    { 267653, 267655 }, { 274500, 274500 }, { 274507, 274516 }, { 287339, 287349 },
+    { 293417, 293417 }, { 293688, 293688 },
+}) do
+    for itemID = range[1], range[2] do
+        addon.KnowledgeRetryItemIDs[itemID] = true
+    end
+end
+
 addon.CategoryPriority = {
     mount = 10,
     pet = 11,

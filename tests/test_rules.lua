@@ -34,6 +34,21 @@ assert(addon.Rules[194703] and addon.Rules[194703].completedQuestID == 74112,
     "Draconic Jewelcrafting treatise must use its weekly completion quest")
 assert(addon.CategoryPriority.mount < addon.CategoryPriority.container, "collectibles must precede containers")
 
+-- Knowledge IDs are retry hints (#26): the reported items are covered, the
+-- neighbours outside each range are not, and none of them has a rule.
+local hints = addon.KnowledgeRetryItemIDs
+for _, itemID in ipairs({ 259189, 259195, 263456, 263454, 246320, 263464, 259193 }) do
+    assert(hints[itemID], "reported knowledge item is missing: " .. itemID)
+end
+assert(not hints[259187] and not hints[259204] and not hints[245755],
+    "only verified knowledge items without a rule may be retry hints")
+local hintCount = 0
+for itemID in pairs(hints) do
+    hintCount = hintCount + 1
+    assert(addon.Rules[itemID] == nil, "a retry hint must not duplicate a rule: " .. itemID)
+end
+assert(hintCount == 182, "unexpected number of knowledge retry hints: " .. hintCount)
+
 local count = 0
 for itemID, rule in pairs(addon.Rules) do
     assert(type(itemID) == "number" and itemID > 0, "invalid rule item ID")
