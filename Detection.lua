@@ -346,16 +346,30 @@ local function HasTranslatedUseText(text)
         and string.find(text, localizedUsePrefix, 1, true) ~= nil
 end
 
--- A Use: line whose wording has arrived, not only its prefix.
-local function HasUseAction(text)
-    if string.find(text, "%f[%a]use:[ \t]*[^%s]") then
-        return true
+-- Drop colour, texture and link codes from lowercased tooltip text.
+local function StripFormatting(text)
+    text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
+    text = string.gsub(text, "|cn[^:|]*:", "")
+    text = string.gsub(text, "|t[^|]*|t", "")
+    text = string.gsub(text, "|a[^|]*|a", "")
+    text = string.gsub(text, "|h[^|]*|h", "")
+    return (string.gsub(text, "|[rhn]", ""))
+end
+
+-- The wording after the first Use: prefix that has any, or nil. A line with
+-- only the prefix, or the prefix and formatting codes, has none yet.
+local function GetUseWording(text)
+    for line in string.gmatch(text, "[^\n]+") do
+        line = StripFormatting(line)
+        local _, last = string.find(line, "%f[%a]use:")
+        if not last and localizedUsePrefix then
+            _, last = string.find(line, localizedUsePrefix, 1, true)
+        end
+        local wording = last and string.match(line, "^%s*(.-)%s*$", last + 1)
+        if wording and wording ~= "" then
+            return wording
+        end
     end
-    if localizedUsePrefix then
-        local _, last = string.find(text, localizedUsePrefix, 1, true)
-        return last ~= nil and string.find(text, "^[ \t]*[^%s]", last + 1) ~= nil
-    end
-    return false
 end
 
 local function HasExactLine(text, line)
@@ -1017,15 +1031,47 @@ local function ContainsAny(text, needles)
     return false
 end
 
+-- How the knowledge action starts on each client, lowercased the way
+-- string.lower does it (ASCII only). Used only to notice a cut-off action.
+local knowledgeOpenings = {
+    "study to increase your ",
+    "studieren, um euer ",
+    "vous étudiez afin d",
+    "estudia",
+    "estuda para aumentar ",
+    "da studiare per aumentare ",
+    "Изучить, повышая ваше знание ",
+    "연구합니다. ",
+    "研究以使你的",
+}
+
+-- True for a known knowledge action that stops partway: either inside its
+-- opening words, or after them without the full stop that ends the sentence.
+-- Any other wording counts as loaded, so an unrecognised translation is final.
+local function IsCutOffKnowledgeAction(wording)
+    for _, opening in ipairs(knowledgeOpenings) do
+        if string.sub(opening, 1, #wording) == wording then
+            return true
+        end
+        if string.sub(wording, 1, #opening) == opening then
+            -- Spanish abbreviates points inside the sentence: "aumentar 2 p. tu".
+            return string.find(wording, " p%.$") ~= nil
+                or string.find(wording, "%.$") == nil and string.find(wording, "。$") == nil
+        end
+    end
+    return false
+end
+
 -- Profession knowledge can show its name, binding and requirement lines before
 -- its action loads (#26). Only listed item IDs wait for it. A red requirement
 -- hides the item whatever the action says, and a skill change rereads it.
 local function IsWaitingForKnowledgeUse(self, itemID, text, unmetRequirement)
-    return self.KnowledgeRetryItemIDs ~= nil and self.KnowledgeRetryItemIDs[itemID] == true
-        and not unmetRequirement
-        and not HasUseAction(text)
-        and not IsProfessionKnowledgeItem(text)
-        and not ContainsAny(text, knownText)
+    if not (self.KnowledgeRetryItemIDs and self.KnowledgeRetryItemIDs[itemID])
+        or unmetRequirement or IsProfessionKnowledgeItem(text) or ContainsAny(text, knownText) then
+        return false
+    end
+    local wording = GetUseWording(text)
+    return wording == nil or IsCutOffKnowledgeAction(wording)
 end
 
 -- Arsenals such as Weapons of the Lightforged: "Use: Collect the Lightforged
@@ -1287,6 +1333,7 @@ local function DefaultMetrics()
         tooltipSnapshots = 0,
         incompleteTooltipReads = 0,
         tooltipRetriesScheduled = 0,
+        tooltipRetriesRun = 0,
         itemsClassified = 0,
         workTicks = 0,
         maxWorkPerTick = 0,

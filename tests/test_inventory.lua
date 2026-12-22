@@ -1471,6 +1471,10 @@ do
         return found
     end
 
+    local function Retry(itemID)
+        return addon:GetSlotState(0, 1, itemID).retry
+    end
+
     -- Every partial stage recovers from login and from loot, without a scan.
     for _, stage in ipairs({ "partial", "prefix", "name" }) do
         for _, login in ipairs({ true, false }) do
@@ -1543,7 +1547,8 @@ do
     Drain()
     assert(Listed(259189) == 1, "a bag event after exhaustion can still find the action")
 
-    -- Bag events during the wait share the budget and never duplicate the offer.
+    -- Bag events during the wait add no reads or timers, and the diagnostics
+    -- separate scheduled, run, pending and exhausted retries.
     Reset()
     Stage(259189, "partial")
     SetSlot(0, 1, 259189)
@@ -1551,10 +1556,143 @@ do
         BagEvent()
         Settle()
     end
-    assert(Metrics().tooltipRetriesScheduled == 4 and #timers == 4, "bag bursts must not extend the budget")
+    assert(Metrics().tooltipSnapshots == 1 and Metrics().tooltipRetriesScheduled == 1 and #timers == 1,
+        "a bag burst must leave one read and one pending retry")
+    assert(Retry(259189) == "tooltip, 1 of 4 scheduled, 0 run, 1 pending", Retry(259189))
+    FireTimers()
+    Settle()
+    assert(Retry(259189) == "tooltip, 2 of 4 scheduled, 1 run, 1 pending", Retry(259189))
+    for _ = 1, 3 do
+        BagEvent()
+        Settle()
+        FireTimers()
+        Settle()
+    end
+    assert(Metrics().tooltipSnapshots == 5 and Metrics().tooltipRetriesRun == 4 and #timers == 0,
+        "bag events between retries must not add reads")
+    assert(Retry(259189) == "tooltip, 4 of 4 scheduled, 4 run, exhausted", Retry(259189))
     Stage(259189, "ready")
+    BagEvent()
     Drain()
-    assert(Listed(259189) == 1 and #timers == 0, "overlapping retries must produce one offer")
+    assert(Listed(259189) == 1 and Retry(259189) == "none needed", "late items must recover once, after exhaustion")
+
+    -- A callback from an earlier item in the slot must not touch the present
+    -- one, even an identical item, however the first one left.
+    local function SwapSlot(replacement)
+        SetSlot(0, 1, replacement)
+        BagEvent()
+        Settle()
+        SetSlot(0, 1, 259189)
+        BagEvent()
+        Settle()
+    end
+    for label, leave in pairs({
+        removal = function() SwapSlot(nil) end,
+        replacement = function() SwapSlot(1200) end,
+        ["manual refresh"] = function()
+            addon:ScheduleScan("manual", 0)
+            Settle()
+        end,
+        ["item refresh"] = function()
+            addon:NoteItemRefresh(259189)
+            addon:ScheduleScan("item used", 0)
+            Settle()
+        end,
+    }) do
+        for _, inFight in ipairs({ false, true }) do
+            Reset()
+            Stage(259189, "partial")
+            SetSlot(0, 1, 259189)
+            BagEvent()
+            Settle()
+            local obsolete = timers
+            timers = {}
+            if inFight then
+                -- The retry comes due in combat and waits in the queue.
+                inCombat = true
+                for _, timer in ipairs(obsolete) do timer.callback() end
+                assert(Retry(259189) == "tooltip, 1 of 4 scheduled, 0 run, 1 waiting for combat to end",
+                    Retry(259189))
+                inCombat = false
+            end
+            leave()
+            local readsBefore, state = Metrics().tooltipSnapshots, addon.slotIndex[0][1].retry
+            for _, timer in ipairs(obsolete) do timer.callback() end
+            Settle()
+            assert(Metrics().tooltipSnapshots == readsBefore and #timers == 1
+                and addon.slotIndex[0][1].retry == state
+                and Retry(259189) == "tooltip, 1 of 4 scheduled, 0 run, 1 pending",
+                "an obsolete callback must not use the new item's retries: " .. label)
+            Drain()
+            assert(Retry(259189) == "tooltip, 4 of 4 scheduled, 4 run, exhausted",
+                "the new item must keep its full allowance: " .. label)
+        end
+    end
+
+    -- The slot changes hands during combat, after the retry was deferred.
+    Reset()
+    Stage(259189, "partial")
+    SetSlot(0, 1, 259189)
+    BagEvent()
+    Settle()
+    inCombat = true
+    FireTimers()
+    SetSlot(0, 1, 1200)
+    BagEvent()
+    inCombat = false
+    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
+    Drain()
+    assert(Metrics().tooltipRetriesRun == 0 and Metrics().tooltipSnapshots == 2 and #addon.retryQueue == 0,
+        "a deferred retry must not run for the item that replaced it")
+
+    -- The action arrives on the last tooltip retry while the game still says
+    -- unusable: usability has its own allowance and reuses that tooltip.
+    for _, outcome in ipairs({ "usable", "never", "red" }) do
+        Reset()
+        Stage(259189, "partial")
+        unusable[259189] = true
+        SetSlot(0, 1, 259189)
+        BagEvent()
+        Settle()
+        for _ = 1, 3 do
+            FireTimers()
+            Settle()
+        end
+        Stage(259189, "ready", outcome == "red" and red or nil)
+        FireTimers()
+        Settle()
+        assert(#addon.candidates == 0, "an unusable item must stay hidden")
+        if outcome == "red" then
+            assert(#timers == 0, "a red requirement must not start usability retries")
+        else
+            assert(Retry(259189) == "usability, 1 of 4 scheduled, 0 run, 1 pending", Retry(259189))
+            if outcome == "usable" then unusable[259189] = nil end
+            Drain()
+            assert(Listed(259189) == (outcome == "usable" and 1 or 0), "usability must decide the offer")
+            assert(Metrics().tooltipRetriesScheduled == (outcome == "usable" and 5 or 8),
+                "each allowance must stay bounded")
+        end
+        assert(Metrics().tooltipSnapshots == 5, "usability retries must reuse the completed tooltip")
+    end
+
+    -- A usability result that keeps flipping cannot earn new retries.
+    Reset()
+    Stage(259189, "ready", white)
+    SetSlot(0, 1, 259189)
+    BagEvent()
+    Drain()
+    for _ = 1, 20 do
+        for _, value in ipairs({ true, false }) do
+            unusable[259189] = value
+            eventFrame.scripts.OnEvent(eventFrame, "SKILL_LINES_CHANGED")
+            Settle()
+            FireTimers()
+            Settle()
+        end
+    end
+    Drain()
+    assert(Listed(259189) == 1 and Metrics().tooltipRetriesScheduled == 4,
+        "alternating usability must share one allowance: " .. Metrics().tooltipRetriesScheduled)
 
     -- A pending retry must not touch an item that replaced the slot.
     Reset()
@@ -1685,7 +1823,7 @@ do
     local snapshot, metricReads = entry.snapshot, Metrics().tooltipSnapshots
     local why = Why(259189)
     Expect(why, "can be offered")
-    Expect(why, "Last scan: not offered | tooltip partial | Use: line no | knowledge text no | retries gave up after 4")
+    Expect(why, "Last scan: not offered | tooltip partial | Use: line no | knowledge text no | retries: tooltip, 4 of 4 scheduled, 4 run, exhausted")
     Expect(why, "List: not in it, although it can be offered now | Button: showing item:263456")
     assert(entry.snapshot == snapshot and entry.category == nil and #addon.candidates == 1
         and Metrics().tooltipSnapshots == metricReads and #timers == 0 and not addon:HasInventoryWork(),
@@ -1696,7 +1834,7 @@ do
     BagEvent()
     Drain()
     why = Why(259189)
-    Expect(why, "retries none needed")
+    Expect(why, "retries: none needed")
     Expect(why, "List: number 1 of 2 | Button: showing item:259189")
     bags[0][1].isLocked = true
     BagEvent()
@@ -1713,7 +1851,7 @@ do
     Expect(Why(259189), "Last scan: this slot has not been scanned yet")
     BagEvent()
     Settle()
-    Expect(Why(259189), "retries waiting, 1 of 4 | game reported it unusable")
+    Expect(Why(259189), "retries: usability, 1 of 4 scheduled, 0 run, 1 pending | game reported it unusable")
 
     C_Item.IsUsableItem = savedIsUsable
     C_Item.RequestLoadItemDataByID = savedRequest

@@ -376,13 +376,12 @@ function addon:GetIncompleteTooltipRows()
         for slot, entry in pairs(bagSlots) do
             local snapshot = entry.snapshot
             if snapshot and snapshot.complete == false then
-                local retryKey = tostring(bag) .. ":" .. tostring(slot)
                 rows[#rows + 1] = {
                     bag = bag,
                     slot = slot,
                     itemID = entry.itemID,
                     name = (entry.context and entry.context.name) or "Unknown item",
-                    reads = self.tooltipRetries and self.tooltipRetries[retryKey] or 0,
+                    reads = entry.retry and entry.retry.reads or 0,
                     text = (snapshot.text or ""):gsub("[\r\n]+", " / "):sub(1, 80),
                 }
             end
@@ -436,7 +435,7 @@ function addon:PrintListState(state, bag, slot, key, eligible)
         self:Print("Last scan: this slot has not been scanned yet")
     else
         local seen = state.snapshot
-        self:Print(("Last scan: %s | tooltip %s | Use: line %s | knowledge text %s | retries %s%s"):format(
+        self:Print(("Last scan: %s | tooltip %s | Use: line %s | knowledge text %s | retries: %s%s"):format(
             state.category or "not offered",
             not seen and "not read" or (seen.complete and "complete" or "partial"),
             YesNo(seen and seen.hasUseText), YesNo(seen and seen.knowledgeText), state.retry,
@@ -565,10 +564,10 @@ function addon:HandleSlash(input)
         local m = self:GetMetrics()
         local state = (self.startupScanPending and "waiting")
             or (self.workActive and "scanning") or "idle"
-        self:Print(("Scan %s | slots %d | classified %d | tooltips %d (fallback %d, incomplete %d, retries %d) | ticks %d | max tick %.2fms, total %.1fms"):format(
+        self:Print(("Scan %s | slots %d | classified %d | tooltips %d (fallback %d, incomplete %d, retries %d scheduled, %d run) | ticks %d | max tick %.2fms, total %.1fms"):format(
             state, m.slotsInspected or 0, m.itemsClassified or 0,
             m.tooltipSnapshots or 0, m.fallbackTooltips or 0,
-            m.incompleteTooltipReads or 0, m.tooltipRetriesScheduled or 0,
+            m.incompleteTooltipReads or 0, m.tooltipRetriesScheduled or 0, m.tooltipRetriesRun or 0,
             m.workTicks or 0, m.maxTickMs or 0, m.totalTickMs or 0))
     elseif command == "perfitems" then
         self:PrintIncompleteTooltips()

@@ -42,12 +42,15 @@ for _, itemID in ipairs({ 259189, 259195, 263456, 263454, 246320, 263464, 259193
 end
 assert(not hints[259187] and not hints[259204] and not hints[245755],
     "only verified knowledge items without a rule may be retry hints")
+for _, itemID in ipairs({ 287339, 287349, 293417, 293688 }) do
+    assert(not hints[itemID], "items not confirmed on live Retail must not be hints: " .. itemID)
+end
 local hintCount = 0
 for itemID in pairs(hints) do
     hintCount = hintCount + 1
     assert(addon.Rules[itemID] == nil, "a retry hint must not duplicate a rule: " .. itemID)
 end
-assert(hintCount == 182, "unexpected number of knowledge retry hints: " .. hintCount)
+assert(hintCount == 169, "unexpected number of knowledge retry hints: " .. hintCount)
 
 local count = 0
 for itemID, rule in pairs(addon.Rules) do
